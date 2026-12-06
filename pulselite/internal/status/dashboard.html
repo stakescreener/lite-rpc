@@ -165,7 +165,7 @@
       </div>
       <div>
         <h1>PulseChain <span>Lite RPC</span></h1>
-        <div class="sub">Verified state from PulseChain peers &middot; no full node, no third-party RPC</div>
+        <div class="sub" id="sourceSub">Verified state from PulseChain peers &middot; no full node, no third-party RPC</div>
       </div>
     </div>
     <div id="pill" class="pill s-starting"><span class="dot"></span><span id="pillText">Connecting&hellip;</span></div>
@@ -236,7 +236,8 @@
         <li>State (balances, calls) for the latest <b>~120 blocks</b> (&asymp;20 min).</li>
         <li>Blocks, receipts and logs for the latest <b id="logsWin">~1,000 blocks</b>.</li>
         <li>No archive history, traces or <code>debug_*</code>. Use an explorer for old data.</li>
-        <li>Transactions are broadcast straight to PulseChain peers; there is no local mempool.</li>
+        <li id="sourceNote" hidden></li>
+        <li id="txNote">Transactions are broadcast straight to PulseChain peers; there is no local mempool.</li>
       </ul>
       <pre id="curl"></pre>
       <div class="actions" style="margin-top:10px"><button data-copy="curl">Copy test command</button></div>
@@ -302,8 +303,38 @@
     $("summary").textContent = summary;
   }
 
+  // Texts per data source: header subtitle, extra limits note, broadcast note.
+  const sources = {
+    p2p: {
+      sub: "P2P RPC Mode \u00b7 All data fetched and verified through p2p, transactions broadcast via p2p",
+      tx: "Transactions are broadcast straight to PulseChain peers; there is no local mempool.",
+    },
+    hybrid: {
+      sub: "P2P RPC/Upstream Mode \u00b7 Calls and logs from your trusted upstreams; other data verified and transactions broadcast via p2p",
+      note: "eth_call and eth_getLogs are answered by your RPC upstreams; you are trusting upstreams to provide a truthful response - use upstreams you trust; verified p2p state is the fallback.",
+      tx: "Transactions are broadcast straight to PulseChain peers; there is no local mempool.",
+    },
+    upstream: {
+      sub: "Upstream Mode \u00b7 All requests and transactions proxied to your trusted upstreams",
+      note: "Every request is answered by your RPC upstreams; you are trusting upstreams to provide a truthful response - use upstreams you trust.",
+      tx: "Transactions are broadcast through your RPC upstreams; there is no local mempool.",
+    },
+  };
+
+  // modeLabel names the operating mode together with the data source.
+  function modeLabel(s, src) {
+    if (s.mode === "rpc") return { p2p: "P2P RPC mode", hybrid: "P2P RPC/Upstream Hybrid mode", upstream: "Upstream mode" }[src];
+    return `${s.mode} mode` + (src === "p2p" ? "" : ` \u00b7 ${src}`);
+  }
+
   function render(s) {
     setState(s.state, s.summary);
+    const src = sources[s.source] ? s.source : (s.p2p ? "p2p" : "upstream");
+    const mode = modeLabel(s, src);
+    $("sourceSub").textContent = sources[src].sub;
+    $("sourceNote").hidden = !sources[src].note;
+    $("sourceNote").textContent = sources[src].note || "";
+    $("txNote").textContent = sources[src].tx;
     $("checks").innerHTML = s.checks.map((c) =>
       `<li>${checkIcon(checkState(c))}` +
       `<div><div class="label">${esc(c.label)}</div><div class="detail">${esc(c.detail)}</div></div></li>`).join("");
@@ -318,10 +349,10 @@
     $("tBase").textContent = s.gas.baseFeeGwei ? "gwei · base fee " + gwei(s.gas.baseFeeGwei) : " ";
     if (s.p2p) {
       $("tPeers").textContent = s.p2p.eth;
-      $("tSnap").textContent = s.p2p.snap + " serving state";
+      $("tSnap").textContent = s.p2p.snap + " serving state" + (src === "hybrid" ? " \u00b7 calls/logs via RPC" : "");
     } else {
       $("tPeers").textContent = "RPC";
-      $("tSnap").textContent = "opt-in upstream mode";
+      $("tSnap").textContent = "proxied to upstreams";
     }
     const c = s.consensus;
     $("tSlot").textContent = c.reachable ? fmt(c.headSlot) : "offline";
@@ -344,11 +375,11 @@
     $("bDisk").style.width = s.disk.limit ? Math.min(100, s.disk.total / s.disk.limit * 100) + "%" : "0";
     $("tDiskD").textContent = `consensus ${bytes(s.disk.consensus)} · lite ${bytes(s.disk.execution)}`;
     $("tUp").textContent = dur(s.uptimeSec);
-    $("tVer").textContent = `v${s.version} · ${s.mode} mode`;
+    $("tVer").textContent = `v${s.version} · ${mode}`;
     $("tFin").textContent = s.finalized ? fmt(s.finalized) : "–";
     $("tFinD").textContent = h && s.finalized ? `${fmt(h.number - s.finalized)} blocks below head` : " ";
     if (h && s.window.logsFrom) $("logsWin").textContent = `~${fmt(h.number - s.window.logsFrom + 1)} blocks`;
-    $("footVer").textContent = `pulselite v${s.version} · chain ${s.chainId} · validation ${s.validation ? "on" : "off"}`;
+    $("footVer").textContent = `pulselite v${s.version} · ${mode} · chain ${s.chainId} · validation ${s.validation ? "on" : "off"}`;
 
     $("blocks").innerHTML = s.recentBlocks.length ? s.recentBlocks.map((b) => {
       const pct = b.gasLimit ? (b.gasUsed / b.gasLimit * 100) : 0;

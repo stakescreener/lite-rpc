@@ -35,6 +35,14 @@ type Backend interface {
 	HeadersByHash(ctx context.Context, hashes []common.Hash) ([]*types.Header, error)
 }
 
+// CheckedProofBackend is a backend that runs check on every proof as it
+// arrives. A proof that fails check is requested again from a source that has
+// not sent it yet, so one bad source does not fail the fetch while another
+// source can answer. The Source still verifies every result it gets back.
+type CheckedProofBackend interface {
+	CheckedProofs(ctx context.Context, at BlockRef, reqs []ProofRequest, check func(i int, res *proof.AccountResult) error) ([]*proof.AccountResult, error)
+}
+
 // CodeRequest asks for the code of an account with a known code hash.
 type CodeRequest struct {
 	Address common.Address
@@ -114,10 +122,24 @@ type RPCBackend struct {
 	Pool *upstream.Pool
 }
 
-func blockArg(at BlockRef) string { return hexutil.EncodeUint64(at.Number) }
+// blockArg names the block by hash (EIP-1898) when known, so a reorg cannot
+// make the upstream answer for another block with the same number.
+func blockArg(at BlockRef) any {
+	if at.Hash != (common.Hash{}) {
+		return map[string]any{"blockHash": at.Hash}
+	}
+	return hexutil.EncodeUint64(at.Number)
+}
 
 // Proofs implements Backend.
 func (b *RPCBackend) Proofs(ctx context.Context, at BlockRef, reqs []ProofRequest) ([]*proof.AccountResult, error) {
+	return b.CheckedProofs(ctx, at, reqs, nil)
+}
+
+// CheckedProofs implements CheckedProofBackend: a proof that fails check is
+// retried on an upstream that has not sent it yet, and counts as a failure of
+// the upstream that sent it.
+func (b *RPCBackend) CheckedProofs(ctx context.Context, at BlockRef, reqs []ProofRequest, check func(i int, res *proof.AccountResult) error) ([]*proof.AccountResult, error) {
 	out := make([]*proof.AccountResult, len(reqs))
 	elems := make([]rpc.BatchElem, len(reqs))
 	for i, r := range reqs {
@@ -128,20 +150,33 @@ func (b *RPCBackend) Proofs(ctx context.Context, at BlockRef, reqs []ProofReques
 		out[i] = new(proof.AccountResult)
 		elems[i] = rpc.BatchElem{Method: "eth_getProof", Args: []any{r.Address, slots, blockArg(at)}, Result: out[i]}
 	}
-	if err := b.Pool.Batch(ctx, true, elems); err != nil {
+	var verify func(i int) error
+	if check != nil {
+		verify = func(i int) error {
+			if err := check(i, out[i]); err != nil {
+				*out[i] = proof.AccountResult{} // the retry decodes into a clean result
+				return err
+			}
+			return nil
+		}
+	}
+	if err := b.Pool.BatchChecked(ctx, true, elems, verify); err != nil {
 		return nil, err
 	}
 	return out, nil
 }
 
-// Codes implements Backend.
+// Codes implements Backend. Code that does not match its hash is retried on
+// an upstream that has not sent it yet, and counts as a failure of the
+// upstream that sent it.
 func (b *RPCBackend) Codes(ctx context.Context, at BlockRef, reqs []CodeRequest) ([][]byte, error) {
 	res := make([]hexutil.Bytes, len(reqs))
 	elems := make([]rpc.BatchElem, len(reqs))
 	for i, r := range reqs {
 		elems[i] = rpc.BatchElem{Method: "eth_getCode", Args: []any{r.Address, blockArg(at)}, Result: &res[i]}
 	}
-	if err := b.Pool.Batch(ctx, true, elems); err != nil {
+	verify := func(i int) error { return proof.VerifyCode(reqs[i].Hash, res[i]) }
+	if err := b.Pool.BatchChecked(ctx, true, elems, verify); err != nil {
 		return nil, err
 	}
 	out := make([][]byte, len(reqs))

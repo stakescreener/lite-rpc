@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/ethereum/go-ethereum/p2p/enode"
 )
@@ -12,6 +13,13 @@ import (
 // dialled as static peers on start: nodes that serve state are scarce, and
 // finding one again through discovery can take minutes.
 const maxGoodPeers = 16
+
+// goodPeerGrace is how long a remembered peer can stay unconnected. A peer
+// that is not connected for this long is forgotten.
+var goodPeerGrace = 10 * time.Minute
+
+// goodPeerCheck is how often remembered peers are checked.
+var goodPeerCheck = time.Minute
 
 type goodPeers struct {
 	mu   sync.Mutex
@@ -62,6 +70,20 @@ func (g *goodPeers) add(nd *enode.Node) bool {
 	}
 	g.saveLocked()
 	return true
+}
+
+// remove forgets id and reports whether it was remembered.
+func (g *goodPeers) remove(id enode.ID) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for i, nd := range g.list {
+		if nd.ID() == id {
+			g.list = append(g.list[:i], g.list[i+1:]...)
+			g.saveLocked()
+			return true
+		}
+	}
+	return false
 }
 
 func (g *goodPeers) saveLocked() {

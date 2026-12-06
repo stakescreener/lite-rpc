@@ -44,10 +44,16 @@ type Backend struct {
 	FetchBody   func(ctx context.Context, hash common.Hash) error
 	GasCap      uint64
 	StateWindow uint64
+	// MinTip is the lowest tip to suggest, in wei (0 = no minimum).
+	MinTip uint64
 	// NetworkHead estimates the network head block number (0 = unknown).
 	NetworkHead func() uint64
 	// SendTx propagates a signed transaction (devp2p broadcast by default).
 	SendTx func(ctx context.Context, tx *types.Transaction) error
+	// Forward, set in hybrid mode, sends eth_call and eth_getLogs to RPC
+	// upstreams and returns their answers unverified. When it fails, the
+	// request is served from verified state as usual.
+	Forward func(ctx context.Context, result any, method string, args ...any) error
 	// History serves headers outside the window (verified by hash/linkage).
 	History HeaderSource
 	// Deposits serves the deposit-contract log history to the consensus
@@ -368,6 +374,19 @@ func noOverrides(raw *json.RawMessage) error {
 
 // Call implements eth_call.
 func (api *EthAPI) Call(ctx context.Context, args TransactionArgs, bnh *rpc.BlockNumberOrHash, overrides *json.RawMessage, blockOverrides *json.RawMessage) (hexutil.Bytes, error) {
+	if api.b.Forward == nil {
+		return api.call(ctx, args, bnh, overrides, blockOverrides)
+	}
+	out, done, upErr := api.forwardCall(ctx, args, bnh, overrides, blockOverrides)
+	if done {
+		return out, upErr
+	}
+	out, err := api.call(ctx, args, bnh, overrides, blockOverrides)
+	return out, withUpstream(err, upErr)
+}
+
+// call executes eth_call on verified state.
+func (api *EthAPI) call(ctx context.Context, args TransactionArgs, bnh *rpc.BlockNumberOrHash, overrides *json.RawMessage, blockOverrides *json.RawMessage) (hexutil.Bytes, error) {
 	if err := noOverrides(overrides); err != nil {
 		return nil, err
 	}
@@ -508,10 +527,21 @@ func (api *EthAPI) txCount(hash common.Hash) *hexutil.Uint {
 }
 
 // GetUncleCountByBlockNumber implements eth_getUncleCountByBlockNumber.
-func (api *EthAPI) GetUncleCountByBlockNumber(rpc.BlockNumber) hexutil.Uint { return 0 }
+func (api *EthAPI) GetUncleCountByBlockNumber(number rpc.BlockNumber) (*hexutil.Uint, error) {
+	h, err := api.headerByNumber(number)
+	if err != nil || h == nil {
+		return nil, err
+	}
+	return new(hexutil.Uint), nil
+}
 
 // GetUncleCountByBlockHash implements eth_getUncleCountByBlockHash.
-func (api *EthAPI) GetUncleCountByBlockHash(common.Hash) hexutil.Uint { return 0 }
+func (api *EthAPI) GetUncleCountByBlockHash(hash common.Hash) *hexutil.Uint {
+	if api.b.Chain.Header(hash) == nil {
+		return nil
+	}
+	return new(hexutil.Uint)
+}
 
 func (api *EthAPI) txAt(hash common.Hash, index int) *RPCTransaction {
 	h := api.b.Chain.Header(hash)
@@ -620,13 +650,14 @@ func (api *EthAPI) SendRawTransaction(ctx context.Context, input hexutil.Bytes) 
 	if err := api.b.Exec.ReadState(ctx, head, func(s *state.StateDB) error {
 		nonce, bal = s.GetNonce(from), s.GetBalance(from).ToBig()
 		return nil
-	}); err == nil {
-		if tx.Nonce() < nonce {
-			return common.Hash{}, fmt.Errorf("nonce too low: next nonce %d, tx nonce %d", nonce, tx.Nonce())
-		}
-		if bal.Cmp(tx.Cost()) < 0 {
-			return common.Hash{}, fmt.Errorf("insufficient funds for gas * price + value: balance %s, tx cost %s", bal, tx.Cost())
-		}
+	}); err != nil {
+		return common.Hash{}, fmt.Errorf("cannot check sender state: %w", err)
+	}
+	if tx.Nonce() < nonce {
+		return common.Hash{}, fmt.Errorf("nonce too low: next nonce %d, tx nonce %d", nonce, tx.Nonce())
+	}
+	if bal.Cmp(tx.Cost()) < 0 {
+		return common.Hash{}, fmt.Errorf("insufficient funds for gas * price + value: balance %s, tx cost %s", bal, tx.Cost())
 	}
 	if api.b.SendTx == nil {
 		return common.Hash{}, errors.New("transaction propagation not available")
@@ -656,12 +687,52 @@ func (api *EthAPI) MaxPriorityFeePerGas(ctx context.Context) (*hexutil.Big, erro
 	return (*hexutil.Big)(api.suggestTip()), nil
 }
 
-// suggestTip follows geth's oracle: the 60th percentile of the lowest
-// effective tips of recent blocks.
+// tipOracle holds the rules of a gas price oracle.
+type tipOracle struct {
+	ignore   *big.Int // tips under it are skipped
+	percent  int      // share of each block's tips sampled, at least 3 (0 = 3)
+	skipSelf bool     // skip transfers to self
+	none     *big.Int // the answer with no sample
+	max      *big.Int // the highest answer (nil = no cap)
+}
+
+// gethOracle follows go-pulse's oracle (eth/gasprice), without its 500 gwei
+// cap.
+var gethOracle = tipOracle{ignore: big.NewInt(2 * params.Wei), none: big.NewInt(params.GWei)}
+
+// tipOracles holds the oracle of a chain that does not use gethOracle. On
+// 369, rpc.pulsechain.com runs erigon-pulse's oracle. Erigon keeps its last
+// answer when it has no sample; this node answers 50,000 gwei.
+var tipOracles = map[uint64]tipOracle{
+	369: {
+		ignore:   big.NewInt(1000 * params.GWei),
+		percent:  40,
+		skipSelf: true,
+		none:     big.NewInt(50_000 * params.GWei),
+		max:      big.NewInt(params.Ether),
+	},
+}
+
+// suggestTip returns the sampled tip, or MinTip if that is higher.
 func (api *EthAPI) suggestTip() *big.Int {
+	tip := api.sampleTip()
+	if min := new(big.Int).SetUint64(api.b.MinTip); tip.Cmp(min) < 0 {
+		return min
+	}
+	return tip
+}
+
+// sampleTip returns the 60th percentile of the lowest effective tips of the
+// last 20 blocks, by the chain's oracle. It skips transactions sent by the
+// block's coinbase.
+func (api *EthAPI) sampleTip() *big.Int {
 	head := api.b.Chain.Head()
 	if head == nil {
 		return new(big.Int)
+	}
+	o, ok := tipOracles[api.cfgChainID().Uint64()]
+	if !ok {
+		o = gethOracle
 	}
 	var tips []*big.Int
 	for i := uint64(0); i < 20 && i <= head.Number.Uint64(); i++ {
@@ -673,24 +744,32 @@ func (api *EthAPI) suggestTip() *big.Int {
 		if body == nil {
 			continue
 		}
+		signer := types.MakeSigner(api.b.Exec.Config(), h.Number, h.Time)
 		var blockTips []*big.Int
 		for _, tx := range body.Transactions {
 			t, err := tx.EffectiveGasTip(h.BaseFee)
-			if err == nil {
-				blockTips = append(blockTips, t)
+			if err != nil || t.Cmp(o.ignore) < 0 {
+				continue
 			}
+			from, err := types.Sender(signer, tx)
+			if err != nil || from == h.Coinbase || (o.skipSelf && tx.To() != nil && *tx.To() == from) {
+				continue
+			}
+			blockTips = append(blockTips, t)
 		}
 		sort.Slice(blockTips, func(a, b int) bool { return blockTips[a].Cmp(blockTips[b]) < 0 })
-		if len(blockTips) > 3 {
-			blockTips = blockTips[:3]
-		}
-		tips = append(tips, blockTips...)
+		n := max(len(blockTips)*o.percent/100, 3)
+		tips = append(tips, blockTips[:min(n, len(blockTips), 1000)]...)
 	}
 	if len(tips) == 0 {
-		return big.NewInt(params.GWei)
+		return new(big.Int).Set(o.none)
 	}
 	sort.Slice(tips, func(a, b int) bool { return tips[a].Cmp(tips[b]) < 0 })
-	return new(big.Int).Set(tips[(len(tips)-1)*60/100])
+	tip := new(big.Int).Set(tips[(len(tips)-1)*60/100])
+	if o.max != nil && tip.Cmp(o.max) > 0 {
+		tip.Set(o.max)
+	}
+	return tip
 }
 
 type feeHistoryResult struct {
@@ -724,8 +803,11 @@ func (api *EthAPI) FeeHistory(ctx context.Context, blockCount math.HexOrDecimal6
 		return nil, fmt.Errorf("invalid reward percentile: over the query limit %d", maxFeeHistoryPercentiles)
 	}
 	for i, p := range percentiles {
-		if p < 0 || p > 100 || (i > 0 && p < percentiles[i-1]) {
+		if p < 0 || p > 100 {
 			return nil, fmt.Errorf("invalid reward percentile %f", p)
+		}
+		if i > 0 && p <= percentiles[i-1] {
+			return nil, fmt.Errorf("invalid reward percentile: #%d:%f >= #%d:%f", i-1, percentiles[i-1], i, p)
 		}
 	}
 	var headers []*types.Header
@@ -738,6 +820,9 @@ func (api *EthAPI) FeeHistory(ctx context.Context, blockCount math.HexOrDecimal6
 		if n == 0 {
 			break
 		}
+	}
+	if len(headers) == 0 {
+		return nil, fmt.Errorf("block #%d: %w", last.Number, ErrNotInWindow)
 	}
 	res := &feeHistoryResult{OldestBlock: (*hexutil.Big)(headers[0].Number)}
 	for _, h := range headers {
@@ -752,22 +837,35 @@ func (api *EthAPI) FeeHistory(ctx context.Context, blockCount math.HexOrDecimal6
 		}
 		res.GasUsedRatio = append(res.GasUsedRatio, ratio)
 		if len(percentiles) > 0 {
-			res.Reward = append(res.Reward, api.rewards(ctx, h, percentiles))
+			reward, err := api.rewards(ctx, h, percentiles)
+			if err != nil {
+				return nil, err
+			}
+			res.Reward = append(res.Reward, reward)
 		}
 	}
 	res.BaseFee = append(res.BaseFee, (*hexutil.Big)(eip1559.CalcBaseFee(api.b.Exec.Config(), last)))
 	return res, nil
 }
 
-func (api *EthAPI) rewards(ctx context.Context, h *types.Header, percentiles []float64) []*hexutil.Big {
+// rewards fetches receipts the window does not hold yet, as
+// eth_getTransactionReceipt does. Only blocks with a held body are fetched,
+// so one call fetches at most the 1024 blocks FeeHistory is capped at.
+func (api *EthAPI) rewards(ctx context.Context, h *types.Header, percentiles []float64) ([]*hexutil.Big, error) {
 	out := make([]*hexutil.Big, len(percentiles))
 	for i := range out {
 		out[i] = (*hexutil.Big)(new(big.Int))
 	}
 	body := api.b.Chain.Body(h.Hash())
-	receipts := api.b.Chain.Receipts(h.Hash())
-	if body == nil || len(body.Transactions) == 0 || len(receipts) != len(body.Transactions) {
-		return out
+	if body == nil || len(body.Transactions) == 0 {
+		return out, nil
+	}
+	receipts, err := api.receipts(ctx, h.Hash())
+	if err != nil {
+		return nil, fmt.Errorf("receipts for #%d: %w", h.Number, err)
+	}
+	if len(receipts) != len(body.Transactions) {
+		return out, nil
 	}
 	type txGas struct {
 		gas uint64
@@ -789,7 +887,7 @@ func (api *EthAPI) rewards(ctx context.Context, h *types.Header, percentiles []f
 		}
 		out[i] = (*hexutil.Big)(list[idx].tip)
 	}
-	return out
+	return out, nil
 }
 
 // FilterQuery is the eth_getLogs filter.
@@ -909,8 +1007,33 @@ func bloomMatch(b types.Bloom, addrs []common.Address, topics [][]common.Hash) b
 
 const maxLogs = 10000
 
+// maxTopics is geth's limit on topic positions in a log filter.
+const maxTopics = 4
+
 // GetLogs implements eth_getLogs for blocks inside the logs window.
 func (api *EthAPI) GetLogs(ctx context.Context, q FilterQuery) (any, error) {
+	if api.b.Forward == nil {
+		return api.logs(ctx, q)
+	}
+	out, done, upErr := api.forwardLogs(ctx, q)
+	if done {
+		return out, nil
+	}
+	logs, err := api.logs(ctx, q)
+	if err != nil {
+		return nil, withUpstream(err, upErr)
+	}
+	return logs, nil
+}
+
+// logs serves eth_getLogs from the block window.
+func (api *EthAPI) logs(ctx context.Context, q FilterQuery) (any, error) {
+	if q.BlockHash != nil && (q.FromBlock != nil || q.ToBlock != nil) {
+		return nil, errors.New("cannot specify both BlockHash and FromBlock/ToBlock, choose one or the other")
+	}
+	if len(q.Topics) > maxTopics {
+		return nil, errors.New("exceed max topics")
+	}
 	addrs, err := parseAddresses(q.Address)
 	if err != nil {
 		return nil, err
@@ -1017,14 +1140,27 @@ func (m *MinimalEthAPI) BlockNumber() (hexutil.Uint64, error) { return m.full.Bl
 func (m *MinimalEthAPI) Syncing() (any, error)                { return m.full.Syncing() }
 
 // NetAPI implements the net namespace.
-type NetAPI struct{ chainID uint64 }
+type NetAPI struct {
+	chainID uint64
+	peers   func() (eth, snap int) // nil when RPC upstreams are configured
+}
 
 // NewNetAPI creates the net namespace handler.
-func NewNetAPI(chainID uint64) *NetAPI { return &NetAPI{chainID: chainID} }
+func NewNetAPI(chainID uint64, peers func() (eth, snap int)) *NetAPI {
+	return &NetAPI{chainID: chainID, peers: peers}
+}
 
-func (n *NetAPI) Version() string         { return fmt.Sprint(n.chainID) }
-func (n *NetAPI) Listening() bool         { return true }
-func (n *NetAPI) PeerCount() hexutil.Uint { return 0 }
+func (n *NetAPI) Version() string { return fmt.Sprint(n.chainID) }
+func (n *NetAPI) Listening() bool { return true }
+
+// PeerCount implements net_peerCount: the connected eth peers.
+func (n *NetAPI) PeerCount() hexutil.Uint {
+	if n.peers == nil {
+		return 0
+	}
+	eth, _ := n.peers()
+	return hexutil.Uint(eth)
+}
 
 // Web3API implements the web3 namespace.
 type Web3API struct{}

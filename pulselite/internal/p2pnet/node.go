@@ -159,7 +159,9 @@ type Node struct {
 	pmu     sync.Mutex
 	pending map[uint64]*pendingReq
 
-	good *goodPeers
+	good     *goodPeers
+	quit     chan struct{} // closed by Stop
+	stopOnce sync.Once
 }
 
 // pendingReq binds a request ID to the peer it was sent to and to the
@@ -203,6 +205,7 @@ func New(cfg Config) (*Node, error) {
 		evicted: make(map[enode.ID]time.Time),
 		pending: make(map[uint64]*pendingReq),
 		good:    loadGoodPeers(filepath.Join(cfg.DataDir, "good-peers.txt")),
+		quit:    make(chan struct{}),
 	}
 	n.srv = &p2p.Server{Config: p2p.Config{
 		PrivateKey:     key,
@@ -268,6 +271,7 @@ func (n *Node) Start() error {
 	for _, nd := range good {
 		n.srv.AddPeer(nd)
 	}
+	go n.forgetLoop()
 	log.Info("P2P node started", "enode", n.srv.Self().URLv4(), "maxPeers", n.cfg.MaxPeers, "knownStatePeers", len(good))
 	go n.reportLoop()
 	return nil
@@ -318,6 +322,58 @@ func (n *Node) evict(pp *peer, d time.Duration) {
 	log.Debug("Dropping peer that does not serve state", "peer", pp.id[:8], "name", pp.p.Fullname(),
 		"connected", time.Since(pp.connected).Round(time.Second))
 	pp.p.Disconnect(p2p.DiscUselessPeer)
+	if n.good != nil && n.good.remove(pp.p.ID()) && n.srv != nil {
+		// Stop redialling it as a static peer. RemovePeer waits for the peer
+		// to drop, so it must not block the caller.
+		go n.srv.RemovePeer(pp.p.Node())
+	}
+}
+
+// forgetLoop checks the remembered peers every goodPeerCheck until Stop.
+func (n *Node) forgetLoop() {
+	seen := make(map[enode.ID]time.Time)
+	t := time.NewTicker(goodPeerCheck)
+	defer t.Stop()
+	for {
+		select {
+		case <-n.quit:
+			return
+		case now := <-t.C:
+			n.forgetUnconnected(seen, now)
+		}
+	}
+}
+
+// forgetUnconnected forgets the remembered peers that have not been connected
+// for goodPeerGrace, and stops dialling them, so a node that went away is not
+// dialled forever. seen holds when each peer was last connected; a peer's
+// clock starts at the first check that finds it in the list.
+func (n *Node) forgetUnconnected(seen map[enode.ID]time.Time, now time.Time) {
+	saved := n.good.nodes()
+	kept := make(map[enode.ID]bool, len(saved))
+	for _, nd := range saved {
+		kept[nd.ID()] = true
+	}
+	for id := range seen {
+		if !kept[id] {
+			delete(seen, id) // forgotten elsewhere, for example by evict
+		}
+	}
+	for _, nd := range saved {
+		id := nd.ID()
+		n.mu.RLock()
+		_, connected := n.peers[id.String()]
+		n.mu.RUnlock()
+		last, ok := seen[id]
+		if connected || !ok {
+			seen[id] = now
+			continue
+		}
+		if now.Sub(last) >= goodPeerGrace && n.good.remove(id) {
+			delete(seen, id)
+			n.srv.RemovePeer(nd)
+		}
+	}
 }
 
 // strikeLosers records a strike against every peer that was asked for state
@@ -343,7 +399,10 @@ func (n *Node) strikeSilent(pp *peer) {
 }
 
 // Stop stops the server.
-func (n *Node) Stop() { n.srv.Stop() }
+func (n *Node) Stop() {
+	n.stopOnce.Do(func() { close(n.quit) })
+	n.srv.Stop()
+}
 
 // PeerCount returns the number of eth and snap capable peers.
 func (n *Node) PeerCount() (ethPeers, snapPeers int) {

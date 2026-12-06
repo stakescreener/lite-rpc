@@ -26,6 +26,7 @@ import (
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/ethdb"
 	"github.com/ethereum/go-ethereum/log"
+	"github.com/ethereum/go-ethereum/rlp"
 	"github.com/ethereum/go-ethereum/trie"
 	"github.com/ethereum/go-ethereum/triedb"
 	"github.com/pulsechainlite/pulselite/internal/chain"
@@ -748,11 +749,34 @@ func (s *Source) fetch(ctx context.Context, root common.Hash, at BlockRef, r *Re
 		if err != nil {
 			nodes = nil
 		}
+		// Store each requested node and the returned nodes below it that it
+		// links to by hash; anything else in the reply is dropped.
 		batch := s.kv.NewBatch()
-		for h, blob := range nodes {
-			if crypto.Keccak256Hash(blob) == h {
-				rawdb.WriteLegacyTrieNode(batch, h, blob)
+		stored := make(map[common.Hash]bool)
+		var store func(h common.Hash)
+		store = func(h common.Hash) {
+			blob, ok := nodes[h]
+			if !ok || stored[h] || crypto.Keccak256Hash(blob) != h {
+				return
 			}
+			stored[h] = true
+			rawdb.WriteLegacyTrieNode(batch, h, blob)
+			n, err := decodeNode(blob)
+			if err != nil || n.leaf {
+				return
+			}
+			refs := n.kids[:]
+			if n.short {
+				refs = [][]byte{n.val}
+			}
+			for _, ref := range refs {
+				if kind, content, _, err := rlp.Split(ref); err == nil && kind == rlp.String && len(content) == 32 {
+					store(common.BytesToHash(content))
+				}
+			}
+		}
+		for _, w := range wants {
+			store(w.req.Hash)
 		}
 		for _, w := range wants {
 			if _, ok := nodes[w.req.Hash]; ok {
@@ -805,7 +829,16 @@ func (s *Source) fetch(ctx context.Context, root common.Hash, at BlockRef, r *Re
 		}
 	}
 	if len(reqs) > 0 {
-		results, err := s.backend.Proofs(ctx, at, reqs)
+		var results []*proof.AccountResult
+		var err error
+		if cb, ok := s.backend.(CheckedProofBackend); ok {
+			results, err = cb.CheckedProofs(ctx, at, reqs, func(i int, res *proof.AccountResult) error {
+				_, err := proof.VerifyAccount(root, reqs[i].Address, res)
+				return err
+			})
+		} else {
+			results, err = s.backend.Proofs(ctx, at, reqs)
+		}
 		if err != nil {
 			return fetched, fmt.Errorf("fetch proofs at #%d: %w", at.Number, err)
 		}

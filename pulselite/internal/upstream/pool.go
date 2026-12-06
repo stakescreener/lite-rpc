@@ -131,7 +131,7 @@ func (p *Pool) Probe(ctx context.Context) {
 				err = errors.New("erigon: no historical proofs")
 			} else {
 				var res map[string]any
-				block := hexutil.Uint64(uint64(head) - 64).String()
+				block := hexutil.Uint64(uint64(head) - min(uint64(head), 64)).String()
 				pctx, pcancel := context.WithTimeout(ctx, 5*time.Second)
 				err = e.client.CallContext(pctx, &res, "eth_getProof", "0x0000000000000000000000000000000000000000",
 					[]string{"0x0000000000000000000000000000000000000000000000000000000000000000"}, block)
@@ -229,6 +229,13 @@ func (p *Pool) Broadcast(ctx context.Context, result any, method string, args ..
 // transport errors or per-element errors such as "missing trie node" on a
 // lagging endpoint) are retried on the remaining endpoints.
 func (p *Pool) Batch(ctx context.Context, needProofs bool, elems []rpc.BatchElem) error {
+	return p.BatchChecked(ctx, needProofs, elems, nil)
+}
+
+// BatchChecked is Batch with a check of every answered element (by index).
+// An element that fails check is retried like an element error, and counts
+// as a failure of the endpoint that sent it.
+func (p *Pool) BatchChecked(ctx context.Context, needProofs bool, elems []rpc.BatchElem, check func(i int) error) error {
 	if len(elems) == 0 {
 		return nil
 	}
@@ -237,8 +244,13 @@ func (p *Pool) Batch(ctx context.Context, needProofs bool, elems []rpc.BatchElem
 		return errors.New("no suitable upstream endpoint")
 	}
 	pending := make([]int, len(elems))
+	// next[i] is the endpoint that element i goes to on the next attempt. A
+	// failed element moves on to the following endpoint, so no endpoint gets
+	// the same element twice.
+	next := make([]int, len(elems))
 	for i := range pending {
 		pending[i] = i
+		next[i] = (i / p.BatchSize) % len(eps)
 	}
 	for attempt := 0; attempt < len(eps) && len(pending) > 0; attempt++ {
 		var (
@@ -247,10 +259,20 @@ func (p *Pool) Batch(ctx context.Context, needProofs bool, elems []rpc.BatchElem
 			wg     sync.WaitGroup
 			sem    = make(chan struct{}, p.Parallel)
 		)
-		for c := 0; c*p.BatchSize < len(pending); c++ {
-			lo, hi := c*p.BatchSize, min((c+1)*p.BatchSize, len(pending))
-			chunk := pending[lo:hi]
-			e := eps[(attempt+c)%len(eps)]
+		byEndpoint := make([][]int, len(eps))
+		for _, idx := range pending {
+			byEndpoint[next[idx]] = append(byEndpoint[next[idx]], idx)
+		}
+		var chunks [][]int
+		var senders []*Endpoint
+		for k, list := range byEndpoint {
+			for lo := 0; lo < len(list); lo += p.BatchSize {
+				chunks = append(chunks, list[lo:min(lo+p.BatchSize, len(list))])
+				senders = append(senders, eps[k])
+			}
+		}
+		for c, chunk := range chunks {
+			e := senders[c]
 			wg.Add(1)
 			sem <- struct{}{}
 			go func(e *Endpoint, chunk []int) {
@@ -265,7 +287,19 @@ func (p *Pool) Batch(ctx context.Context, needProofs bool, elems []rpc.BatchElem
 				start := time.Now()
 				err := e.client.BatchCallContext(cctx, batch)
 				cancel()
-				e.record(start, err)
+				health := err
+				if err == nil && check != nil {
+					for i, idx := range chunk {
+						if batch[i].Error != nil {
+							continue
+						}
+						if cerr := check(idx); cerr != nil {
+							batch[i].Error = cerr
+							health = cerr
+						}
+					}
+				}
+				e.record(start, health)
 				err = e.sanitize(err)
 				mu.Lock()
 				defer mu.Unlock()
@@ -285,6 +319,9 @@ func (p *Pool) Batch(ctx context.Context, needProofs bool, elems []rpc.BatchElem
 			return ctx.Err()
 		}
 		sort.Ints(failed)
+		for _, idx := range failed {
+			next[idx] = (next[idx] + 1) % len(eps)
+		}
 		pending = failed
 	}
 	if len(pending) > 0 {

@@ -36,6 +36,11 @@ services:
       PULSELITE_JWT: /blockchain/jwt.hex
       PULSELITE_BEACON: http://consensus:3500
       PULSELITE_UPSTREAM: ${PULSELITE_UPSTREAM:-}
+      PULSELITE_RPC_UPSTREAM_HYBRID_MODE: ${PULSELITE_RPC_UPSTREAM_HYBRID_MODE:-false}
+      # Empty = 20s (8s in the validating modes).
+      PULSELITE_UPSTREAM_TIMEOUT: ${PULSELITE_UPSTREAM_TIMEOUT:-}
+      # eth_call/eth_estimateGas limit; requests are cut off 5s after it.
+      PULSELITE_RPC_EVMTIMEOUT: ${RPC_EVMTIMEOUT:-20s}
       PULSELITE_P2P_PORT: ${P2P_PORT:-30303}
       PULSELITE_P2P_MAXPEERS: ${P2P_MAXPEERS:-50}
       # Empty = per-mode defaults (rpc: 1GiB / 3GiB / 8GB; validator/full: 4GiB / 10GiB / 25GB).

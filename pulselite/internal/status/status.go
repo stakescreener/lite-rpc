@@ -65,6 +65,13 @@ type Service struct {
 	Peers          func() (eth, snap int) // nil when RPC upstreams are configured
 	GasPrice       func(ctx context.Context) (*big.Int, error)
 	DiskTotalLimit uint64
+	// Source is where state and history come from: "p2p", "hybrid" (p2p,
+	// with eth_call and eth_getLogs forwarded to RPC upstreams) or
+	// "upstream". Empty means "p2p", or "upstream" when Peers is nil.
+	Source string
+	// Probe, when set, replaces the verified state read of the readiness
+	// check (upstream mode: the proxied upstreams must answer at the head).
+	Probe func(ctx context.Context, h *types.Header) error
 
 	start   time.Time
 	probing atomic.Bool
@@ -126,6 +133,7 @@ type Snapshot struct {
 	Checks      []Check `json:"checks"`
 	Version     string  `json:"version"`
 	Mode        string  `json:"mode"`
+	Source      string  `json:"source"` // p2p | hybrid | upstream
 	Validation  bool    `json:"validation"`
 	ChainID     uint64  `json:"chainId"`
 	UptimeSec   int64   `json:"uptimeSec"`
@@ -238,6 +246,9 @@ func (s *Service) runProbe(ctx context.Context, h *types.Header) {
 	defer cancel()
 	start := time.Now()
 	read := func() error {
+		if s.Probe != nil {
+			return s.Probe(cctx, h)
+		}
 		return s.Exec.ReadState(cctx, h, func(sdb *state.StateDB) error {
 			sdb.GetBalance(WPLS)
 			return nil
@@ -284,8 +295,14 @@ func (s *Service) block(h *types.Header, now time.Time) Block {
 func (s *Service) Snapshot(ctx context.Context) *Snapshot {
 	now := time.Now()
 	out := &Snapshot{
-		Version: s.Version, Mode: s.Mode, Validation: s.Mode != "rpc", ChainID: s.ChainID,
+		Version: s.Version, Mode: s.Mode, Source: s.Source, Validation: s.Mode != "rpc", ChainID: s.ChainID,
 		UptimeSec: int64(now.Sub(s.start).Seconds()), Recent: []Block{},
+	}
+	if out.Source == "" {
+		out.Source = "p2p"
+		if s.Peers == nil {
+			out.Source = "upstream"
+		}
 	}
 	s.mu.Lock()
 	beacon, beaconErr, clPeers, probe := s.beacon, s.beaconErr, s.clPeers, s.probe
@@ -450,15 +467,19 @@ func (s *Service) evaluate(out *Snapshot, now time.Time) {
 	// Reads keep retrying at every new block; they only count as failed
 	// once they have not succeeded for a while.
 	readsRecent := (p.LastOK == 0 && inGrace) || (p.LastOK > 0 && now.Unix()-p.LastOK < int64(probeFailAfter.Seconds()))
+	label, verb := "Verified state reads working", "verified"
+	if s.Probe != nil {
+		label, verb = "Upstream RPC answering", "answered"
+	}
 	switch {
 	case p.At == 0:
-		add("state", "Verified state reads working", pendingOr(inGrace || !headOK), "first state read in progress")
+		add("state", label, pendingOr(inGrace || !headOK), "first state read in progress")
 	case !p.OK:
-		add("state", "Verified state reads working", pendingOr(readsRecent || !headOK), fmt.Sprintf("retrying: read at #%d failed: %s", p.Block, p.Error))
+		add("state", label, pendingOr(readsRecent || !headOK), fmt.Sprintf("retrying: read at #%d failed: %s", p.Block, p.Error))
 	case !probeOK:
-		add("state", "Verified state reads working", CheckPending, fmt.Sprintf("waiting for a read at the new head (last verified at #%d)", p.Block))
+		add("state", label, CheckPending, fmt.Sprintf("waiting for a read at the new head (last %s at #%d)", verb, p.Block))
 	default:
-		add("state", "Verified state reads working", CheckOK, fmt.Sprintf("read at #%d verified in %.0f ms", p.Block, p.LatencyMs))
+		add("state", label, CheckOK, fmt.Sprintf("read at #%d %s in %.0f ms", p.Block, verb, p.LatencyMs))
 	}
 
 	out.Ready = clSynced && headOK && peersOK && probeOK
@@ -466,12 +487,18 @@ func (s *Service) evaluate(out *Snapshot, now time.Time) {
 		var l []string
 		for _, ch := range out.Checks {
 			if ch.State == state {
-				l = append(l, checkPhrases[ch.ID][state])
+				if ch.ID == "state" && s.Probe != nil {
+					l = append(l, upstreamPhrases[state])
+				} else {
+					l = append(l, checkPhrases[ch.ID][state])
+				}
 			}
 		}
 		return strings.Join(l, ", ")
 	}
 	switch {
+	case out.Ready && s.Probe != nil:
+		out.State, out.Summary = "ready", "Ready: proxying requests to your RPC upstreams."
 	case out.Ready:
 		out.State, out.Summary = "ready", "Ready: serving verified state and accepting transactions."
 	case labels(CheckFail) != "":
@@ -492,6 +519,9 @@ var checkPhrases = map[string]map[string]string{
 	"peers":     {CheckPending: "connecting to PulseChain peers", CheckFail: "no PulseChain peers serving state"},
 	"state":     {CheckPending: "waiting for a verified state read", CheckFail: "verified state reads failing"},
 }
+
+// upstreamPhrases replace the "state" phrases when the upstreams are probed.
+var upstreamPhrases = map[string]string{CheckPending: "waiting for the upstream RPC", CheckFail: "upstream RPC not answering"}
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.Header().Set("Content-Type", "application/json")
