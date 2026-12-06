@@ -2,10 +2,12 @@ package upstream
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"net/url"
 	"sort"
 	"strings"
@@ -123,9 +125,9 @@ func classify(err error) string {
 	case errors.Is(err, context.Canceled):
 		return "canceled"
 	case errors.As(err, &he):
-		return "http status " + he.Status
+		return httpStatus(he.StatusCode)
 	case errors.As(err, &hep):
-		return "http status " + hep.Status
+		return httpStatus(hep.StatusCode)
 	case errors.As(err, &de):
 		return "dns lookup failed"
 	case errors.Is(err, syscall.ECONNREFUSED):
@@ -140,6 +142,26 @@ func classify(err error) string {
 	return "request failed"
 }
 
+// httpStatus names an HTTP status code. The upstream's own status text is not
+// used, because it can repeat the request.
+func httpStatus(code int) string {
+	return strings.TrimSpace(fmt.Sprintf("http status %d %s", code, http.StatusText(code)))
+}
+
+// basicAuth returns the base64 forms of u that an Authorization header can
+// hold. net/http encodes the decoded user and password, with a colon even if
+// there is no password. The websocket client encodes u as it is in the URL.
+func basicAuth(u *url.Userinfo) []string {
+	pw, _ := u.Password()
+	var out []string
+	for _, s := range []string{u.Username() + ":" + pw, u.String()} {
+		for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+			out = append(out, enc.EncodeToString([]byte(s)))
+		}
+	}
+	return out
+}
+
 // minSecretLen is the shortest path segment or query value treated as a
 // secret. Shorter parts ("v2", "eth") are route names, not keys.
 const minSecretLen = 6
@@ -148,7 +170,7 @@ const redactedMark = "<redacted>"
 
 // secrets returns the parts of raw that can hold a key, longest first: the
 // whole path and query, each path segment and query value, and the userinfo,
-// each in escaped and decoded form.
+// each in escaped and decoded form, and the userinfo in base64.
 func secrets(raw string) []string {
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -190,14 +212,17 @@ func secrets(raw string) []string {
 			add(pw, 1)
 			add(url.PathEscape(pw), 1)
 		}
+		for _, s := range basicAuth(u.User) {
+			add(s, 1)
+		}
 	}
 	sort.Slice(out, func(i, j int) bool { return len(out[i]) > len(out[j]) })
 	return out
 }
 
 // urlParts returns every part of raw that can hold a key, whatever its
-// length: the userinfo, each path segment, and each query part with its name
-// and value, in raw, decoded and re-encoded forms.
+// length: the userinfo (also in base64), each path segment, and each query
+// part with its name and value, in raw, decoded and re-encoded forms.
 func urlParts(raw string) []string {
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -209,6 +234,7 @@ func urlParts(raw string) []string {
 		if pw, ok := u.User.Password(); ok {
 			base = append(base, pw)
 		}
+		base = append(base, basicAuth(u.User)...)
 	}
 	base = append(base, strings.Split(u.EscapedPath(), "/")...)
 	base = append(base, strings.Split(u.Path, "/")...)

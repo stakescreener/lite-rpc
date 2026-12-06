@@ -3,6 +3,7 @@ package p2pnet
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/common"
@@ -26,8 +27,8 @@ type fakePeer struct {
 	// completeStorage returns whole storage tries without proofs (as a peer
 	// may when the entire range fits in the response).
 	completeStorage bool
-	requests        int
-	pathRequests    int
+	requests        atomic.Int64 // the backend calls the fake from several goroutines
+	pathRequests    atomic.Int64
 }
 
 func (f *fakePeer) prove(tr *trie.Trie, keys ...[]byte) [][]byte {
@@ -57,7 +58,7 @@ func firstLeaf(tr *trie.Trie, origin []byte) ([]byte, []byte) {
 }
 
 func (f *fakePeer) AccountRange(_ context.Context, root, key common.Hash) (*snap.AccountRangePacket, error) {
-	f.requests++
+	f.requests.Add(1)
 	tr, err := trie.New(trie.TrieID(root), f.c.TrieDB)
 	if err != nil {
 		return nil, err
@@ -78,7 +79,7 @@ func (f *fakePeer) AccountRange(_ context.Context, root, key common.Hash) (*snap
 }
 
 func (f *fakePeer) StorageRange(_ context.Context, root, account, slot common.Hash) (*snap.StorageRangesPacket, error) {
-	f.requests++
+	f.requests.Add(1)
 	at, err := trie.NewStateTrie(trie.StateTrieID(root), f.c.TrieDB)
 	if err != nil {
 		return nil, err
@@ -130,7 +131,7 @@ func (f *fakePeer) ByteCodes(_ context.Context, hashes []common.Hash) ([][]byte,
 }
 
 func (f *fakePeer) TrieNodes(_ context.Context, root common.Hash, paths []snap.TrieNodePathSet) ([][]byte, error) {
-	f.pathRequests++
+	f.pathRequests.Add(1)
 	// Like go-pulse: nodes are returned flattened in request order, and
 	// serving stops at the first node that cannot be resolved.
 	var out [][]byte
@@ -210,10 +211,10 @@ func TestSnapBackendValidatesChain(t *testing.T) {
 	tc := testutil.NewChain(8)
 	peer := &fakePeer{c: tc}
 	run(t, tc, peer, 0) // sibling search disabled: collapses must use GetTrieNodes
-	if peer.requests == 0 || peer.pathRequests == 0 {
-		t.Fatalf("expected range and path requests, got %d / %d", peer.requests, peer.pathRequests)
+	if peer.requests.Load() == 0 || peer.pathRequests.Load() == 0 {
+		t.Fatalf("expected range and path requests, got %d / %d", peer.requests.Load(), peer.pathRequests.Load())
 	}
-	t.Logf("snap range requests %d, trie-node path requests %d", peer.requests, peer.pathRequests)
+	t.Logf("snap range requests %d, trie-node path requests %d", peer.requests.Load(), peer.pathRequests.Load())
 }
 
 // TestSnapBackendWarmNodeFetch validates consecutive blocks on a shared,
@@ -249,10 +250,10 @@ func TestSnapBackendWarmNodeFetch(t *testing.T) {
 		src.Persist(res.State, b.NumberU64(), true)
 		parent = b.Header()
 	}
-	if peer.pathRequests == 0 {
+	if peer.pathRequests.Load() == 0 {
 		t.Fatal("no node-by-path requests issued")
 	}
-	t.Logf("range requests %d, trie-node batch requests %d", peer.requests, peer.pathRequests)
+	t.Logf("range requests %d, trie-node batch requests %d", peer.requests.Load(), peer.pathRequests.Load())
 }
 
 // TestSnapBackendCompleteStorage covers responses carrying whole storage

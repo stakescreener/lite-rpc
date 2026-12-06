@@ -181,7 +181,8 @@ func run() error {
 
 	// Data sources. Default: the PulseChain devp2p network (snap + eth from
 	// ordinary go-pulse peers). RPC upstreams are used only if explicitly
-	// configured with --upstream.
+	// configured with --upstream: instead of the devp2p network, or in hybrid
+	// mode (--upstream.hybrid) only for eth_call and eth_getLogs.
 	var (
 		backend verified.Backend
 		history interface {
@@ -190,14 +191,28 @@ func run() error {
 		}
 		sendTx  func(ctx context.Context, tx *types.Transaction) error
 		p2pNode *p2pnet.Node
+		pool    *upstream.Pool
 	)
 	if len(cfg.Upstreams) > 0 {
-		pool, err := upstream.NewPool(cfg.Upstreams)
-		if err != nil {
+		if pool, err = upstream.NewPool(cfg.Upstreams); err != nil {
 			return err
 		}
-		go pool.Probe(ctx)
-		log.Warn("Using opt-in RPC upstreams instead of the p2p network", "upstreams", upstream.RedactAll(cfg.Upstreams))
+		pool.Timeout = cfg.UpstreamRequestTimeout()
+	}
+	hybrid := pool != nil && cfg.UpstreamHybrid
+	// Upstream mode proxies the public RPC to the trusted upstreams. Block
+	// validation (validator/full) still executes on state they serve with
+	// proofs.
+	proxyRPC := pool != nil && !hybrid && cfg.Mode.ServesRPC()
+	if proxyRPC && !pool.CanProxy() {
+		return errors.New("upstream mode proxies JSON-RPC over HTTP(S): add an http:// or https:// endpoint to --upstream")
+	}
+	if pool != nil && !hybrid {
+		if cfg.Mode.Executes() {
+			go pool.Probe(ctx)
+		}
+		log.Warn("Upstream mode: public JSON-RPC requests are proxied to the RPC upstreams and answered unverified; use upstreams you trust",
+			"upstreams", upstream.RedactAll(cfg.Upstreams), "timeout", pool.Timeout)
 		backend = &verified.RPCBackend{Pool: pool}
 		history = &follow.RPCHistory{Pool: pool}
 		sendTx = func(ctx context.Context, tx *types.Transaction) error {
@@ -206,6 +221,10 @@ func run() error {
 			return pool.Broadcast(ctx, &h, "eth_sendRawTransaction", hexutil.Bytes(raw))
 		}
 	} else {
+		if hybrid {
+			log.Warn("Hybrid mode: eth_call and eth_getLogs are forwarded to RPC upstreams and answered unverified (verified p2p state when every upstream fails); everything else uses the p2p network",
+				"upstreams", upstream.RedactAll(cfg.Upstreams), "timeout", pool.Timeout, "requestLimit", cfg.RPCEVMTimeout+5*time.Second)
+		}
 		bootnodes := cfg.P2PBootnodes
 		if len(bootnodes) == 0 {
 			bootnodes = params.PulseChainBootnodes
@@ -296,12 +315,17 @@ func run() error {
 	mkBackend := func(engine bool) *rpcapi.Backend {
 		b := &rpcapi.Backend{
 			Chain: ch, Exec: ex, FetchReceipts: fetchReceipts, FetchBody: follower.FetchBody,
-			GasCap: cfg.RPCGasCap, StateWindow: cfg.StateWindow, SendTx: sendTx, Engine: engine,
+			GasCap: cfg.RPCGasCap, MinTip: cfg.MinTip(chainCfg.ChainID.Uint64()), StateWindow: cfg.StateWindow, SendTx: sendTx, Engine: engine,
 			NetworkHead: engAPI.NetworkHead,
 		}
 		if engine {
 			b.History = history
 			b.Deposits = depScanner
+		}
+		if hybrid && !engine {
+			b.Forward = func(ctx context.Context, result any, method string, args ...any) error {
+				return pool.Call(ctx, result, false, method, args...)
+			}
 		}
 		return b
 	}
@@ -314,12 +338,16 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	var peers func() (eth, snap int)
+	if p2pNode != nil {
+		peers = p2pNode.PeerCount
+	}
 	esrv := rpc.NewServer()
 	if err := esrv.RegisterName("engine", engAPI); err != nil {
 		return err
 	}
 	esrv.RegisterName("eth", rpcapi.NewEthAPI(mkBackend(true)))
-	esrv.RegisterName("net", rpcapi.NewNetAPI(chainCfg.ChainID.Uint64()))
+	esrv.RegisterName("net", rpcapi.NewNetAPI(chainCfg.ChainID.Uint64(), peers))
 	esrv.RegisterName("web3", rpcapi.Web3API{})
 	engineHTTP := serve("engine", fmt.Sprintf("%s:%d", cfg.AuthAddr, cfg.AuthPort),
 		node.NewHTTPHandlerStack(esrv, nil, []string{"*"}, jwt))
@@ -333,7 +361,7 @@ func run() error {
 	} else {
 		psrv.RegisterName("eth", rpcapi.NewMinimalEthAPI(full))
 	}
-	psrv.RegisterName("net", rpcapi.NewNetAPI(chainCfg.ChainID.Uint64()))
+	psrv.RegisterName("net", rpcapi.NewNetAPI(chainCfg.ChainID.Uint64(), peers))
 	psrv.RegisterName("web3", rpcapi.Web3API{})
 
 	st := &status.Service{
@@ -348,8 +376,25 @@ func run() error {
 	if p2pNode != nil {
 		st.Peers = p2pNode.PeerCount
 	}
+	switch {
+	case hybrid:
+		st.Source = "hybrid"
+	case pool != nil:
+		st.Source = "upstream"
+	default:
+		st.Source = "p2p"
+	}
+	var rpcHandler http.Handler = psrv
+	if proxyRPC {
+		rpcHandler = pool.ProxyHandler()
+		// The readiness probe checks that the upstreams answer at the head.
+		st.Probe = func(ctx context.Context, h *types.Header) error {
+			var bal hexutil.Big
+			return pool.Call(ctx, &bal, false, "eth_getBalance", status.WPLS, hexutil.EncodeBig(h.Number))
+		}
+	}
 	publicHTTP := serve("rpc", fmt.Sprintf("%s:%d", cfg.RPCAddr, cfg.RPCPort),
-		st.Wrap(timeoutWrap(node.NewHTTPHandlerStack(psrv, cfg.RPCCors, cfg.RPCVHosts, nil))))
+		st.Wrap(timeoutWrap(node.NewHTTPHandlerStack(rpcHandler, cfg.RPCCors, cfg.RPCVHosts, nil))))
 
 	// Metrics + health.
 	var metricsHTTP *http.Server
@@ -381,6 +426,9 @@ func run() error {
 				out["p2p"] = map[string]int{"eth": e, "snap": s}
 			} else {
 				out["source"] = "rpc-upstreams"
+			}
+			if hybrid {
+				out["upstreamHybrid"] = true
 			}
 			w.Header().Set("Content-Type", "application/json")
 			json.NewEncoder(w).Encode(out)

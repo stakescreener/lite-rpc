@@ -38,7 +38,7 @@ func setup(t *testing.T) (*testutil.Chain, *rpc.Client) {
 	ex := exec.New(tc.Config, src, ch, 40)
 	srv := rpc.NewServer()
 	srv.RegisterName("eth", NewEthAPI(&Backend{Chain: ch, Exec: ex, GasCap: 50_000_000, StateWindow: 120}))
-	srv.RegisterName("net", NewNetAPI(369))
+	srv.RegisterName("net", NewNetAPI(369, nil))
 	srv.RegisterName("web3", Web3API{})
 	t.Cleanup(srv.Stop)
 	return tc, rpc.DialInProc(srv)

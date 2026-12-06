@@ -58,6 +58,11 @@ type Config struct {
 	JWTPath   string
 	BeaconURL string
 	Upstreams []string
+	// UpstreamHybrid (with Upstreams) forwards eth_call and eth_getLogs to the
+	// upstreams and keeps the devp2p network for everything else.
+	UpstreamHybrid bool
+	// UpstreamTimeout limits each upstream request (0 = UpstreamRequestTimeout's default).
+	UpstreamTimeout time.Duration
 	// devp2p (default state/history source)
 	P2PPort      int
 	P2PMaxPeers  int
@@ -82,6 +87,7 @@ type Config struct {
 	PrefetchPar   int // per-tx inline prefetch concurrency (-1 = auto)
 	RPCGasCap     uint64
 	RPCEVMTimeout time.Duration
+	RPCMinTip     int    // lowest suggested tip, in wei (0 = no minimum, -1 = the chain's default)
 	MinerGasLimit uint64
 	MinerExtra    string
 	LogLevel      string
@@ -103,6 +109,8 @@ func Parse(args []string) (*Config, error) {
 		jwt         = fs.String("authrpc.jwtsecret", env("JWT", "/blockchain/jwt.hex"), "path to the shared JWT secret (hex)")
 		beacon      = fs.String("beacon", env("BEACON", "http://consensus:3500"), "beacon node REST API endpoint")
 		upstreams   = fs.String("upstream", env("UPSTREAM", ""), "OPT-IN: comma separated RPC endpoints to use instead of the devp2p network for state (default: none, state comes from PulseChain p2p peers)")
+		hybrid      = fs.Bool("upstream.hybrid", envBool("RPC_UPSTREAM_HYBRID_MODE", false), "with --upstream: forward eth_call and eth_getLogs to the upstreams (unverified) and use the devp2p network for everything else; falls back to verified devp2p state when every upstream fails")
+		upTimeout   = fs.Duration("upstream.timeout", envDur("UPSTREAM_TIMEOUT", 0), "timeout of each upstream request (0 = 20s, 8s in the validating modes); keep it below rpc.evmtimeout so a fallback still has time")
 		p2pPort     = fs.Int("p2p.port", envInt("P2P_PORT", 30303), "devp2p listen port (TCP+UDP)")
 		p2pPeers    = fs.Int("p2p.maxpeers", envInt("P2P_MAXPEERS", 50), "maximum devp2p peers")
 		p2pNAT      = fs.String("p2p.nat", env("P2P_NAT", "any"), "NAT port mapping: any | none | upnp | pmp | extip:<IP>")
@@ -124,6 +132,7 @@ func Parse(args []string) (*Config, error) {
 		prefetchPar = fs.Int("exec.prefetch-parallel", envInt("EXEC_PREFETCH_PARALLEL", -1), "concurrent per-transaction inline prefetch runs (-1 = auto: 0 for p2p, 64 for RPC upstreams)")
 		gasCap      = fs.Uint64("rpc.gascap", envUint("RPC_GASCAP", 50_000_000), "gas cap for eth_call/eth_estimateGas")
 		evmTimeout  = fs.Duration("rpc.evmtimeout", envDur("RPC_EVMTIMEOUT", 20*time.Second), "timeout for eth_call/eth_estimateGas")
+		minTip      = fs.Int("rpc.mintip", envInt("RPC_MINTIP", -1), "lowest tip suggested by eth_maxPriorityFeePerGas and eth_gasPrice, in wei (0 = no minimum, -1 = the chain's default: 1000000 on 943, none elsewhere)")
 		minerGas    = fs.Uint64("miner.gaslimit", envUint("MINER_GASLIMIT", 0), "target gas limit for built payloads (0 = keep parent)")
 		minerExtra  = fs.String("miner.extradata", env("MINER_EXTRADATA", "pulselite"), "extra data for built payloads")
 		logLevel    = fs.String("log.level", env("LOG_LEVEL", "info"), "log level: trace|debug|info|warn|error")
@@ -162,10 +171,13 @@ func Parse(args []string) (*Config, error) {
 		PrefetchPar:   *prefetchPar,
 		RPCGasCap:     *gasCap,
 		RPCEVMTimeout: *evmTimeout,
+		RPCMinTip:     *minTip,
 		MinerGasLimit: *minerGas,
 		MinerExtra:    *minerExtra,
 		LogLevel:      *logLevel,
 	}
+	cfg.UpstreamHybrid = *hybrid
+	cfg.UpstreamTimeout = *upTimeout
 	sizes := sizeDefaults[cfg.Mode]
 	if sizes == (diskSizes{}) {
 		sizes = sizeDefaults[ModeRPC]
@@ -217,7 +229,41 @@ func (c *Config) Validate() error {
 	if c.ExecMaxRounds < 2 {
 		return errors.New("exec.max-rounds must be at least 2")
 	}
+	if c.RPCMinTip < -1 {
+		return errors.New("rpc.mintip must be -1 (the chain's default) or more")
+	}
+	if c.UpstreamTimeout < 0 {
+		return errors.New("upstream.timeout must not be negative")
+	}
 	return nil
+}
+
+// UpstreamRequestTimeout is the timeout of each upstream request:
+// upstream.timeout, or by default 20s, since forwarded and proxied requests
+// (calls, log queries, batches) can be large, and 8s in the validating modes,
+// where upstream requests are proof fetches for block validation.
+func (c *Config) UpstreamRequestTimeout() time.Duration {
+	switch {
+	case c.UpstreamTimeout > 0:
+		return c.UpstreamTimeout
+	case c.Mode.Executes():
+		return 8 * time.Second
+	default:
+		return 20 * time.Second
+	}
+}
+
+// defaultMinTip is the lowest suggested tip, in wei, on chains whose block
+// producers do not include lower tips. Chain 943 needs 1,000,000 wei.
+var defaultMinTip = map[uint64]uint64{943: 1_000_000}
+
+// MinTip returns the lowest tip to suggest on chainID, in wei: the
+// rpc.mintip value, or the chain's default if it is -1.
+func (c *Config) MinTip(chainID uint64) uint64 {
+	if c.RPCMinTip < 0 {
+		return defaultMinTip[chainID]
+	}
+	return uint64(c.RPCMinTip)
 }
 
 // ParseSize parses sizes like "4GiB", "500MB", "1073741824".

@@ -400,8 +400,20 @@ validates payloads and builds blocks.
 | Deposit logs | headers (bloom filter) + receipts of matching blocks | header chain linked back from the finalized block; receipts root |
 | Checkpoint state (consensus client) | `checkpoint.pulsechain.com`, once at first start | weak-subjectivity checkpoint (inherent to checkpoint sync) |
 
-No RPC provider is contacted. `--upstream` can opt in to RPC endpoints
-instead of p2p (same verification), but is empty by default.
+No RPC provider is contacted. `--upstream` can opt in to RPC endpoints you
+trust, but is empty by default:
+
+* **Upstream mode** (`--upstream` alone): the public RPC becomes a proxy.
+  Every request, batches included, and every transaction goes to the
+  upstreams (HTTP or HTTPS, with failover) and is answered **unverified**,
+  without the recent-block window, as if you used that RPC directly. In the
+  experimental validating modes, block validation still executes on state
+  the upstreams serve with proofs.
+* **Hybrid mode** (`--upstream.hybrid`, `PULSELITE_RPC_UPSTREAM_HYBRID_MODE=true`):
+  the p2p network stays the source for everything except `eth_call` and
+  `eth_getLogs`, which are forwarded to the upstreams and answered
+  **unverified**, without the recent-block window; when every upstream fails,
+  they are served from verified p2p state.
 
 ## How block validation works (experimental modes)
 
@@ -452,8 +464,12 @@ All flags have `PULSELITE_*` environment equivalents (see `deploy/.env`).
 | `--mode` | `rpc` | `rpc` \| `validator` \| `full` |
 | `--experimental.validator` | `false` | required for `validator` / `full` |
 | `--rpc.port` / `--rpc.corsdomain` / `--rpc.vhosts` | 8545 / `*` / `*` | public RPC (host binding: `RPC_BIND` in `.env`) |
+| `--rpc.mintip` | `-1` | lowest tip, in wei, that `eth_maxPriorityFeePerGas` and `eth_gasPrice` suggest (0 = no minimum, -1 = the chain's default: 1000000 on 943, none elsewhere) |
 | `--p2p.port` / `--p2p.maxpeers` / `--p2p.nat` / `--p2p.bootnodes` | 30303 / 50 / any / PulseChain bootnodes | devp2p |
-| `--upstream` | *(empty)* | opt-in RPC endpoints instead of p2p |
+| `--upstream` | *(empty)* | opt-in trusted RPC endpoints: the public RPC proxies to them (unverified), or see `--upstream.hybrid` |
+| `--upstream.hybrid` | `false` | with `--upstream`: forward only `eth_call` and `eth_getLogs` to the upstreams (unverified, p2p fallback); everything else uses p2p |
+| `--upstream.timeout` | `0` (20s; 8s in validating modes) | time each upstream gets per request before the next one (then p2p in hybrid mode) is tried; keep below `--rpc.evmtimeout` |
+| `--rpc.evmtimeout` | `20s` | `eth_call`/`eth_estimateGas` limit; every public request is cut off 5s after it (`RPC_EVMTIMEOUT` in `.env`) |
 | `--logs.window` / `--headers.window` / `--blocks.window` | 1024 / 8192 / 128 | bodies+receipts / headers / side-chain retention |
 | `--cache.max-bytes` / `--disk.limit` / `--disk.total-limit` | rpc: `1GiB` / `3GiB` / `8GB`; validator/full: `4GiB` / `10GiB` / `25GB` | cache cap; hard limits (execution / execution+consensus), exceeding them exits non-zero. Empty env values use the mode default |
 | `--exec.deadline` | `7s` | experimental modes: max time `newPayload` waits before answering `SYNCING` |

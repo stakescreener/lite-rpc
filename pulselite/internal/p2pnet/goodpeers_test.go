@@ -68,3 +68,115 @@ func TestCandidatesPreferStatePeers(t *testing.T) {
 		t.Errorf("eth order starts with %s, want fast", ethOrder[0].id)
 	}
 }
+
+// A remembered peer that is evicted for not serving state is forgotten, so
+// it is not dialled again on every start.
+func TestEvictForgetsGoodPeer(t *testing.T) {
+	n := testNode()
+	n.good = loadGoodPeers(filepath.Join(t.TempDir(), "good-peers.txt"))
+	keep, bad := testEnode(t, 30303), testEnode(t, 30304)
+	n.good.add(keep)
+	n.good.add(bad)
+	p := p2p.NewPeer(bad.ID(), "test", nil)
+	pp := &peer{id: p.ID().String(), p: p, connected: time.Now().Add(-time.Hour)}
+	for i := 0; i < evictStrikes; i++ {
+		n.strikeSilent(pp)
+	}
+	if !n.isEvicted(bad.ID()) {
+		t.Fatal("silent peer not evicted")
+	}
+	got := loadGoodPeers(n.good.file).nodes()
+	if len(got) != 1 || got[0].ID() != keep.ID() {
+		t.Fatalf("remembered %v, want only the peer that was not evicted", got)
+	}
+}
+
+// Remembered peers that are not connected goodPeerGrace after the start are
+// forgotten; connected ones are kept.
+func TestUnconnectedGoodPeersForgotten(t *testing.T) {
+	defer func(d time.Duration) { goodPeerGrace = d }(goodPeerGrace)
+	defer func(c time.Duration) { goodPeerCheck = c }(goodPeerCheck)
+	goodPeerGrace, goodPeerCheck = 300*time.Millisecond, 20*time.Millisecond
+	dir := t.TempDir()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	key, _ := crypto.GenerateKey()
+	gone := enode.NewV4(&key.PublicKey, net.IP{127, 0, 0, 1}, port, 0)
+	here := testEnode(t, 30303)
+	g := loadGoodPeers(filepath.Join(dir, "good-peers.txt"))
+	g.add(gone)
+	g.add(here)
+
+	n, err := New(newConfig(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.mu.Lock()
+	n.peers[here.ID().String()] = &peer{id: here.ID().String(), connected: time.Now()}
+	n.mu.Unlock()
+	if err := n.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(n.Stop)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		got := loadGoodPeers(g.file).nodes()
+		if len(got) == 1 && got[0].ID() == here.ID() {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("remembered %v after the grace period, want only the connected peer", got)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// A remembered peer that was connected at the start and leaves later, without
+// being evicted, is forgotten once it has been gone for goodPeerGrace. A peer
+// that stays connected is kept.
+func TestGoodPeerForgottenAfterLeaving(t *testing.T) {
+	defer func(g, c time.Duration) { goodPeerGrace, goodPeerCheck = g, c }(goodPeerGrace, goodPeerCheck)
+	goodPeerGrace, goodPeerCheck = 300*time.Millisecond, 20*time.Millisecond
+	dir := t.TempDir()
+	leaver, stayer := testEnode(t, 30303), testEnode(t, 30304)
+	g := loadGoodPeers(filepath.Join(dir, "good-peers.txt"))
+	g.add(leaver)
+	g.add(stayer)
+
+	n, err := New(newConfig(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.mu.Lock()
+	for _, nd := range []*enode.Node{leaver, stayer} {
+		n.peers[nd.ID().String()] = &peer{id: nd.ID().String(), connected: time.Now()}
+	}
+	n.mu.Unlock()
+	if err := n.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(n.Stop)
+	// Both stay connected past the first grace period.
+	time.Sleep(3 * goodPeerGrace)
+	if got := loadGoodPeers(g.file).nodes(); len(got) != 2 {
+		t.Fatalf("remembered %v while both were connected, want both", got)
+	}
+	n.mu.Lock()
+	delete(n.peers, leaver.ID().String())
+	n.mu.Unlock()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		got := loadGoodPeers(g.file).nodes()
+		if len(got) == 1 && got[0].ID() == stayer.ID() {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("remembered %v after the peer left, want only the peer that stayed", got)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
