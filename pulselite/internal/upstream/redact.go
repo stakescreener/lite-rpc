@@ -230,9 +230,10 @@ func urlParts(raw string) []string {
 	}
 	var base []string
 	if u.User != nil {
-		base = append(base, u.User.Username())
+		// Also as escaped in the URL: "p%ss w" is there as p%25ss%20w.
+		base = append(base, u.User.Username(), url.User(u.User.Username()).String())
 		if pw, ok := u.User.Password(); ok {
-			base = append(base, pw)
+			base = append(base, pw, url.User(pw).String())
 		}
 		base = append(base, basicAuth(u.User)...)
 	}

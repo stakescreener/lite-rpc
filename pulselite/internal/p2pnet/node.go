@@ -75,8 +75,9 @@ func (ethENR) ENRKey() string { return "eth" }
 // A peer that was asked for state evictStrikes times while another peer
 // answered first, and has not served state for evictIdle (or since it
 // connected), is disconnected so its dial slot goes to a new peer. Peers
-// without snap (erigon, reth, some go-pulse versions) are kept only up to
-// maxEthOnly, for history and transaction broadcast. Dropped peers are not
+// that cannot serve state (no snap, or eth/68: older go-pulse, erigon, reth)
+// are kept only up to maxEthOnly, for history and transaction broadcast, so
+// the dial slots keep looking for eth/69 peers. Dropped peers are not
 // redialled or accepted again for evictBan.
 //
 // Timeouts and empty answers to state requests count as strikes too, so
@@ -302,12 +303,19 @@ func (n *Node) ban(id enode.ID, d time.Duration) bool {
 
 func hasSnap(p *p2p.Peer) bool { return p.RunningCap(snap.ProtocolName, []uint{snap.SNAP1}) }
 
+// servesState reports whether a peer can answer state requests: only
+// go-pulse nodes that speak eth/69 (the current release) and snap do.
+func servesState(p *p2p.Peer, ethVersion uint) bool {
+	return hasSnap(p) && ethVersion == eth.ETH69
+}
+
+// ethOnlyPeers counts the connected peers that cannot serve state.
 func (n *Node) ethOnlyPeers() int {
 	n.mu.RLock()
 	defer n.mu.RUnlock()
 	c := 0
 	for _, pp := range n.peers {
-		if !hasSnap(pp.p) {
+		if !servesState(pp.p, uint(pp.ethVer.Load())) {
 			c++
 		}
 	}
@@ -579,9 +587,9 @@ func (n *Node) runEth(p *p2p.Peer, rw p2p.MsgReadWriter, version uint) error {
 		log.Trace("eth handshake failed", "peer", p.ID(), "err", err)
 		return err
 	}
-	if !hasSnap(p) && n.ethOnlyPeers() >= maxEthOnly {
+	if !servesState(p, version) && n.ethOnlyPeers() >= maxEthOnly {
 		n.ban(p.ID(), evictBan)
-		log.Debug("Dropping peer without snap", "peer", p.ID(), "name", p.Fullname())
+		log.Debug("Dropping peer that cannot serve state", "peer", p.ID(), "name", p.Fullname(), "eth", version, "snap", hasSnap(p))
 		return p2p.DiscUselessPeer
 	}
 	pp := n.getPeer(p)
@@ -604,7 +612,15 @@ func (n *Node) runEth(p *p2p.Peer, rw p2p.MsgReadWriter, version uint) error {
 	}
 }
 
+// maxMessageSize is the eth and snap protocols' message size limit, as in
+// go-ethereum. rlpx carries up to 16 MiB, and decoding a message of tiny
+// items holds many times its size.
+const maxMessageSize = 10 * 1024 * 1024
+
 func (n *Node) handleEth(pp *peer, rw p2p.MsgReadWriter, msg p2p.Msg, version uint) error {
+	if msg.Size > maxMessageSize {
+		return fmt.Errorf("message too large: %d > %d", msg.Size, maxMessageSize)
+	}
 	switch msg.Code {
 	case eth.BlockHeadersMsg:
 		var res eth.BlockHeadersPacket
@@ -697,6 +713,9 @@ func (n *Node) runSnap(p *p2p.Peer, rw p2p.MsgReadWriter) error {
 }
 
 func (n *Node) handleSnap(pp *peer, rw p2p.MsgReadWriter, msg p2p.Msg) error {
+	if msg.Size > maxMessageSize {
+		return fmt.Errorf("message too large: %d > %d", msg.Size, maxMessageSize)
+	}
 	switch msg.Code {
 	case snap.AccountRangeMsg:
 		res := new(snap.AccountRangePacket)

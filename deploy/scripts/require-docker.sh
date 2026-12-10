@@ -15,6 +15,18 @@ docker_ready() {
 
 require_docker() {
   wait_s=${1:-180}
+  if ! command -v docker >/dev/null 2>&1 && [ "$(uname -s)" = Darwin ]; then
+    # Docker Desktop only adds its CLI to PATH via ~/.zprofile, which
+    # non-login shells and already open terminals don't read.
+    for dir in "$HOME/.docker/bin" "/Applications/Docker.app/Contents/Resources/bin" \
+      "$HOME/Applications/Docker.app/Contents/Resources/bin"; do
+      if [ -x "$dir/docker" ]; then
+        PATH="$PATH:$dir"
+        export PATH
+        break
+      fi
+    done
+  fi
   command -v docker >/dev/null 2>&1 ||
     docker_fail "Docker is not installed. Install Docker (https://www.docker.com/products/docker-desktop/), start it, and try again."
   if ! docker_ready; then
@@ -29,7 +41,16 @@ require_docker() {
           fi
         done ;;
       Darwin)
-        open -a Docker >/dev/null 2>&1 && started=1 ;;
+        started = ""
+        for app in "/Applications/Docker.app" "$HOME/Applications/Docker.app"; do
+          if [ -d "$app" ]; then
+            open -a "$app" >/dev/null 2>&1 && started=1
+            break
+          fi
+        done
+        # Fallback for different location
+        [ -n "$started" ] || { open -a Docker >/dev/null 2>&1 && started=1; }
+        ;;
       *)
         docker_fail "Docker is not running. Please start Docker (for example: sudo systemctl start docker) and try again." ;;
     esac

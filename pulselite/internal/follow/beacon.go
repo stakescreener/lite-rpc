@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -20,6 +21,10 @@ type BeaconClient struct {
 	URL    string
 	client *http.Client
 }
+
+// maxBeaconBody limits a Beacon API reply: they are decoded whole. Blinded
+// blocks are a few KiB, full blocks a few MiB.
+const maxBeaconBody = 64 << 20
 
 // NewBeaconClient creates a client for the beacon node at url.
 func NewBeaconClient(url string) *BeaconClient {
@@ -69,7 +74,7 @@ func (c *BeaconClient) ExecutionPayload(ctx context.Context, id string) (*Payloa
 			} `json:"message"`
 		} `json:"data"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBeaconBody)).Decode(&body); err != nil {
 		return nil, err
 	}
 	ep := body.Data.Message.Body.ExecutionPayloadHeader
@@ -114,7 +119,7 @@ func (c *BeaconClient) Syncing(ctx context.Context) (*SyncStatus, error) {
 			IsOptimistic bool   `json:"is_optimistic"`
 		} `json:"data"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBeaconBody)).Decode(&body); err != nil {
 		return nil, err
 	}
 	hs, _ := strconv.ParseUint(body.Data.HeadSlot, 10, 64)
@@ -138,7 +143,7 @@ func (c *BeaconClient) PeerCount(ctx context.Context) (uint64, error) {
 			Connected string `json:"connected"`
 		} `json:"data"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBeaconBody)).Decode(&body); err != nil {
 		return 0, err
 	}
 	return strconv.ParseUint(body.Data.Connected, 10, 64)

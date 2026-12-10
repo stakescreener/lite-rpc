@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"sort"
 	"strings"
 	"sync"
@@ -73,7 +75,7 @@ func NewPool(urls []string) (*Pool, error) {
 		if name == "" {
 			name = fmt.Sprintf("upstream-%d", i)
 		}
-		c, err := rpc.DialOptions(context.Background(), u)
+		c, err := rpc.DialOptions(context.Background(), u, rpc.WithHTTPClient(limitedHTTP))
 		if err != nil {
 			return nil, sanitize(u, name, err)
 		}
@@ -85,6 +87,29 @@ func NewPool(urls []string) (*Pool, error) {
 		return nil, errors.New("no upstreams configured")
 	}
 	return p, nil
+}
+
+// limitedHTTP is the rpc client's HTTP client. The rpc client reads answers
+// whole, so each is cut off after MaxProxyBody bytes (the cut answer does
+// not decode) to keep a huge one from exhausting memory. Error answers are
+// cut after 64 KiB: only their status is used.
+var limitedHTTP = &http.Client{Transport: limitBody{http.DefaultTransport}}
+
+type limitBody struct{ http.RoundTripper }
+
+func (t limitBody) RoundTrip(r *http.Request) (*http.Response, error) {
+	resp, err := t.RoundTripper.RoundTrip(r)
+	if err == nil {
+		limit := int64(MaxProxyBody)
+		if resp.StatusCode >= 300 {
+			limit = 64 << 10
+		}
+		resp.Body = struct {
+			io.Reader
+			io.Closer
+		}{io.LimitReader(resp.Body, limit), resp.Body}
+	}
+	return resp, err
 }
 
 // NewPoolFromClients builds a pool over pre-made clients (tests).
@@ -344,4 +369,12 @@ func transportErr(err error) error {
 		return nil
 	}
 	return err
+}
+
+// Forward is Call for hybrid mode's forwarded requests. All endpoints share
+// one Timeout, so the verified fallback keeps the rest of the request's time.
+func (p *Pool) Forward(ctx context.Context, result any, method string, args ...any) error {
+	ctx, cancel := context.WithTimeout(ctx, p.Timeout)
+	defer cancel()
+	return p.Call(ctx, result, false, method, args...)
 }

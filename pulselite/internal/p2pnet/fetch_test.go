@@ -474,7 +474,7 @@ func TestBroadcastTxToAtMostEightPeers(t *testing.T) {
 	tx := types.NewTx(&types.LegacyTx{Nonce: 7, Gas: 21000})
 	var received atomic.Int32
 	for i := 0; i < 9; i++ {
-		connectPeer(t, n, byte(i+1), true, func(msg p2p.Msg) (uint64, any) {
+		connectPeerOn(t, n, byte(i+1), true, eth.ETH69, func(msg p2p.Msg) (uint64, any) {
 			var txs types.Transactions
 			if msg.Code == eth.TransactionsMsg && msg.Decode(&txs) == nil && len(txs) == 1 && txs[0].Hash() == tx.Hash() {
 				received.Add(1)

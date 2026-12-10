@@ -1,0 +1,6 @@
+go test fuzz v1
+string("0 000,")
+byte('t')
+byte('\b')
+string("0")
+string("%s")
