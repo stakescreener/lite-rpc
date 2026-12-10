@@ -69,7 +69,13 @@ func (w *wirePeer) close() {
 // protocol; otherwise the test reads that end itself.
 func connectPeer(t *testing.T, n *Node, id byte, withSnap bool, ethReply, snapReply replyFunc) *wirePeer {
 	t.Helper()
-	caps := []p2p.Cap{{Name: eth.ProtocolName, Version: eth.ETH68}}
+	return connectPeerOn(t, n, id, withSnap, eth.ETH68, ethReply, snapReply)
+}
+
+// connectPeerOn is connectPeer on a given eth version.
+func connectPeerOn(t *testing.T, n *Node, id byte, withSnap bool, version uint, ethReply, snapReply replyFunc) *wirePeer {
+	t.Helper()
+	caps := []p2p.Cap{{Name: eth.ProtocolName, Version: version}}
 	if withSnap {
 		caps = append(caps, p2p.Cap{Name: snap.ProtocolName, Version: snap.SNAP1})
 	}
@@ -85,9 +91,13 @@ func connectPeer(t *testing.T, n *Node, id byte, withSnap bool, ethReply, snapRe
 	}
 	local, remote := p2p.MsgPipe()
 	w.eth = remote
-	go func() { w.ethDone <- n.runEth(p, local, eth.ETH68) }()
+	go func() { w.ethDone <- n.runEth(p, local, version) }()
 	t.Cleanup(w.close)
-	if err := remoteHandshake(remote, n.status()); err != nil {
+	var status any = n.status()
+	if version == eth.ETH69 {
+		status = n.status69()
+	}
+	if err := remoteHandshake(remote, status); err != nil {
 		t.Fatalf("handshake: %v", err)
 	}
 	if ethReply != nil {
@@ -103,7 +113,7 @@ func connectPeer(t *testing.T, n *Node, id byte, withSnap bool, ethReply, snapRe
 }
 
 // remoteHandshake plays the remote side of the eth status exchange.
-func remoteHandshake(rw p2p.MsgReadWriter, status *eth.StatusPacket68) error {
+func remoteHandshake(rw p2p.MsgReadWriter, status any) error {
 	errc := make(chan error, 1)
 	go func() { errc <- p2p.Send(rw, eth.StatusMsg, status) }()
 	msg, err := rw.ReadMsg()
@@ -336,8 +346,20 @@ func TestEthOnlyPeersLimited(t *testing.T) {
 		t.Fatal("refused eth-only peer was not banned")
 	}
 
-	// A peer that also serves snap is still accepted.
-	connectPeer(t, n, 101, true, nil, nil)
+	// A snap peer on eth/68 cannot serve state either: refused too.
+	p68 := p2p.NewPeer(enode.ID{102}, "eth68-snap", []p2p.Cap{{Name: eth.ProtocolName, Version: eth.ETH68}, {Name: snap.ProtocolName, Version: snap.SNAP1}})
+	local68, remote68 := p2p.MsgPipe()
+	defer remote68.Close()
+	go func() { errc <- n.runEth(p68, local68, eth.ETH68) }()
+	if err := remoteHandshake(remote68, n.status()); err != nil {
+		t.Fatalf("handshake: %v", err)
+	}
+	if err := waitErr(t, errc); err != p2p.DiscUselessPeer {
+		t.Fatalf("eth/68 snap peer: err = %v, want %v", err, p2p.DiscUselessPeer)
+	}
+
+	// A peer that serves state (eth/69 and snap) is still accepted.
+	connectPeerOn(t, n, 101, true, eth.ETH69, nil, nil)
 	if e, s := n.PeerCount(); e != maxEthOnly+1 || s != 1 {
 		t.Fatalf("PeerCount = %d, %d, want %d, 1", e, s, maxEthOnly+1)
 	}

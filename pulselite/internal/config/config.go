@@ -280,7 +280,8 @@ func ParseSize(s string) (uint64, error) {
 		if strings.HasSuffix(strings.ToUpper(s), strings.ToUpper(u.suffix)) {
 			num := strings.TrimSpace(s[:len(s)-len(u.suffix)])
 			f, err := strconv.ParseFloat(num, 64)
-			if err != nil || f < 0 {
+			// !(f >= 0) also rejects NaN; uint64 cannot hold 2^64 or more.
+			if err != nil || !(f >= 0) || f*u.mult >= 1<<64 {
 				return 0, fmt.Errorf("invalid size %q", s)
 			}
 			return uint64(f * u.mult), nil

@@ -12,10 +12,13 @@ COPY version.json /src/version.json
 # that breaks the C compiler ("invalid digit in octal constant"). Normalize.
 RUN find vendor -type f \( -name '*.c' -o -name '*.h' -o -name '*.go' \) \
       -exec sed -i 's/\r$//' {} +
+# Cap CGO parallelism: Docker Desktop can expose 32+ CPUs, and gcc-12 then ICE's
+# compiling github.com/DataDog/zstd (RTL/bbro). Keep GOMAXPROCS modest.
 RUN --mount=type=cache,target=/root/.cache/go-build \
     VERSION=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' /src/version.json) && \
     if [ -z "$VERSION" ]; then echo "no \"version\" in version.json" >&2; exit 1; fi && \
-    go build -trimpath -ldflags "-s -w -X github.com/pulsechainlite/pulselite/internal/engineapi.Version=$VERSION" \
+    GOMAXPROCS=4 CGO_CFLAGS="-O1 -fno-tree-vectorize" \
+    go build -p 4 -trimpath -ldflags "-s -w -X github.com/pulsechainlite/pulselite/internal/engineapi.Version=$VERSION" \
       -o /out/ ./cmd/pulselite ./cmd/litecheck
 
 FROM debian:bookworm-slim

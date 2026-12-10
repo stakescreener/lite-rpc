@@ -323,9 +323,7 @@ func run() error {
 			b.Deposits = depScanner
 		}
 		if hybrid && !engine {
-			b.Forward = func(ctx context.Context, result any, method string, args ...any) error {
-				return pool.Call(ctx, result, false, method, args...)
-			}
+			b.Forward = pool.Forward
 		}
 		return b
 	}

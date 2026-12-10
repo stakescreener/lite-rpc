@@ -136,3 +136,77 @@ func TestCanProxy(t *testing.T) {
 		t.Error("websocket or IPC endpoint proxied")
 	}
 }
+
+// An endpoint that refuses the request (a bad API key, a wrong path) is a
+// failure: the next endpoint answers, whichever endpoint is tried first.
+func TestProxyFailsOverOnRefusal(t *testing.T) {
+	answer := `{"jsonrpc":"2.0","id":1,"result":"0x1"}`
+	badKey, _, _ := replyServer(t, http.StatusUnauthorized, `{"jsonrpc":"2.0","id":1,"error":{"code":-32001,"message":"invalid API key"}}`, 0)
+	up, _, _ := replyServer(t, http.StatusOK, answer, 0)
+	p := proxyPool(t, badKey.URL, up.URL)
+	for i := 0; i < 6; i++ {
+		out, err := p.Proxy(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"eth_blockNumber"}`))
+		if err != nil || string(out) != answer {
+			t.Fatalf("run %d: proxy = %s, %v; want the answer", i, out, err)
+		}
+	}
+	// Bad credentials fail every request: the endpoint is benched.
+	if p.eps[0].healthy() {
+		t.Fatal("endpoint answering 401 is not benched")
+	}
+}
+
+// A 400 is passed on as an answer, as before (geth never sends it; some
+// providers send JSON-RPC errors with it).
+func TestProxyPassesBadRequest(t *testing.T) {
+	refusal := `{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"parse error"}}`
+	a, _, aCalls := replyServer(t, http.StatusBadRequest, refusal, 0)
+	b, _, bCalls := replyServer(t, http.StatusBadRequest, refusal, 0)
+	p := proxyPool(t, a.URL, b.URL)
+	out, err := p.Proxy(context.Background(), []byte(`{`))
+	if err != nil || string(out) != refusal || aCalls.Load()+bCalls.Load() != 1 {
+		t.Fatalf("proxy = %s, %v after %d calls; want the refusal from one upstream", out, err, aCalls.Load()+bCalls.Load())
+	}
+}
+
+// A provider may refuse one method only (403): the request fails over, but
+// the endpoint stays healthy, and when every endpoint refuses, the client
+// gets the provider's own error.
+func TestProxyRefusalKeepsEndpointHealthy(t *testing.T) {
+	refusal := `{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"debug_traceCall is not allowed"}}`
+	a, _, aCalls := replyServer(t, http.StatusForbidden, refusal, 0)
+	b, _, bCalls := replyServer(t, http.StatusForbidden, refusal, 0)
+	p := proxyPool(t, a.URL, b.URL)
+	for i := 0; i < 5; i++ {
+		out, err := p.Proxy(context.Background(), []byte(`{"jsonrpc":"2.0","id":1,"method":"debug_traceCall"}`))
+		if err != nil || string(out) != refusal {
+			t.Fatalf("run %d: proxy = %s, %v; want the provider's refusal", i, out, err)
+		}
+	}
+	if aCalls.Load() != 5 || bCalls.Load() != 5 {
+		t.Fatalf("calls %d and %d, want 5 each", aCalls.Load(), bCalls.Load())
+	}
+	for _, e := range p.eps {
+		if !e.healthy() {
+			t.Fatalf("%s benched after refusals", e.name)
+		}
+	}
+}
+
+// geth answers a body over its size limit with 413 and a text body. The
+// request is too large, not the endpoint broken: no endpoint is benched.
+func TestProxyTooLargeKeepsEndpointHealthy(t *testing.T) {
+	a, _, _ := replyServer(t, http.StatusRequestEntityTooLarge, "content length too large (5242881>5242880)", 0)
+	b, _, _ := replyServer(t, http.StatusRequestEntityTooLarge, "content length too large (5242881>5242880)", 0)
+	p := proxyPool(t, a.URL, b.URL)
+	for i := 0; i < 5; i++ {
+		if _, err := p.Proxy(context.Background(), []byte(`[]`)); err == nil || !strings.Contains(err.Error(), "413") {
+			t.Fatalf("run %d: err %v, want the 413", i, err)
+		}
+	}
+	for _, e := range p.eps {
+		if !e.healthy() {
+			t.Fatalf("%s benched after 413s", e.name)
+		}
+	}
+}
