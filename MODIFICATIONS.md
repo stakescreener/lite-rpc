@@ -5,7 +5,7 @@ StakeScreener Lite RPC is based on PulseChain Lite RPC v0.9.12 by DevJuyoung
 (see LICENSE.txt). The bundled go-pulse / go-ethereum packages in pulselite/vendor keep their own licenses
 (see the COPYING files there) and are not modified.
 
-## 0.9.12-ss.5 (in preparation)
+## 0.9.12-ss.5 (26 Dec 2026)
 
 - pulselite/internal/status/status.go, pulselite/cmd/pulselite/main.go, deploy/consensus/lighthouse-run.sh (with tests):
   the dashboard, /ready and setup say when the consensus client cannot run on the processor (exit code 132).
@@ -17,7 +17,7 @@ StakeScreener Lite RPC is based on PulseChain Lite RPC v0.9.12 by DevJuyoung
 - pulselite/internal/p2pnet/bootnodes.go: a third node that answers state requests.
 - pulselite/internal/status/status.go: an old head right after the start is "catching up", not "Not working".
 - deploy/docker-compose.yml, deploy/.env: P2P_BIND closes the p2p ports to other nodes. Empty = open, as before.
-- README.md: P2P_BIND, block explorer in wallets that already have PulseChain.
+- README.md: P2P_BIND, block explorer in wallets that already have PulseChain, Docker Desktop on Windows, computer clock.
 
 ## 0.9.12-ss.4 (26 Dec 2026)
 
