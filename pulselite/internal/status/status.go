@@ -72,6 +72,9 @@ type Service struct {
 	// Probe, when set, replaces the verified state read of the readiness
 	// check (upstream mode: the proxied upstreams must answer at the head).
 	Probe func(ctx context.Context, h *types.Header) error
+	// UnsupportedCPU, when set, reports that the consensus client cannot run
+	// on this computer's processor (it keeps exiting with code 132).
+	UnsupportedCPU func() bool
 
 	start   time.Time
 	probing atomic.Bool
@@ -410,7 +413,10 @@ func (s *Service) evaluate(out *Snapshot, now time.Time) {
 	c := out.Consensus
 	clSynced := c.Reachable && !c.IsSyncing && c.SyncDistance <= 2
 	down := time.Duration(c.DownSec) * time.Second
+	badCPU := !c.Reachable && s.UnsupportedCPU != nil && s.UnsupportedCPU()
 	switch {
+	case badCPU:
+		add("consensus", "Consensus client synced", CheckFail, "the consensus client cannot run on this computer's processor (exit code 132); run the setup script again")
 	case !c.Reachable && (inGrace || down < consensusDownFail):
 		add("consensus", "Consensus client synced", CheckPending, "consensus client starting (fresh checkpoint sync)")
 	case !c.Reachable:
@@ -438,7 +444,7 @@ func (s *Service) evaluate(out *Snapshot, now time.Time) {
 		}
 		state := CheckOK
 		if !headOK {
-			state = pendingOr(!clSynced || age <= headStallFail)
+			state = pendingOr(!clSynced || inGrace || age <= headStallFail)
 			if state == CheckPending {
 				detail = "catching up: " + detail
 			} else {
@@ -501,6 +507,8 @@ func (s *Service) evaluate(out *Snapshot, now time.Time) {
 		out.State, out.Summary = "ready", "Ready: proxying requests to your RPC upstreams."
 	case out.Ready:
 		out.State, out.Summary = "ready", "Ready: serving verified state and accepting transactions."
+	case badCPU:
+		out.State, out.Summary = "degraded", "Not working: the consensus client cannot run on this processor. Run the setup script again to prepare the portable version."
 	case labels(CheckFail) != "":
 		out.State, out.Summary = "degraded", "Not working: "+labels(CheckFail)+"."
 	case out.Head == nil || !c.Reachable:

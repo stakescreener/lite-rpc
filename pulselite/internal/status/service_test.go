@@ -350,14 +350,20 @@ func TestServeReadyAndStatus(t *testing.T) {
 	}
 
 	// Once the consensus client answers and a read succeeds, those checks
-	// pass. The generated blocks are old, so the head check does not.
+	// pass. The generated blocks are old: the head check is pending right after
+	// the start, and fails once the startup grace is over.
 	svc.pollBeacon(context.Background())
 	svc.runProbe(context.Background(), svc.Chain.Latest())
-	for _, ch := range svc.Snapshot(context.Background()).Checks {
-		if want := map[string]string{"consensus": CheckOK, "state": CheckOK, "head": CheckFail}[ch.ID]; ch.State != want {
-			t.Fatalf("check %s = %s (%s), want %s", ch.ID, ch.State, ch.Detail, want)
+	started := svc.start
+	for head, start := range map[string]time.Time{CheckPending: started, CheckFail: started.Add(-startupGrace)} {
+		svc.start = start
+		for _, ch := range svc.Snapshot(context.Background()).Checks {
+			if want := map[string]string{"consensus": CheckOK, "state": CheckOK, "head": head}[ch.ID]; ch.State != want {
+				t.Fatalf("check %s = %s (%s), want %s", ch.ID, ch.State, ch.Detail, want)
+			}
 		}
 	}
+	svc.start = started
 
 	rec = get(http.MethodGet, "/api/status")
 	var snap Snapshot
@@ -384,6 +390,26 @@ func TestServeReadyAndStatus(t *testing.T) {
 	}
 	if get(http.MethodGet, "/").Body.String() != "rpc" || metrics.RPCRequests.Value() != before+1 {
 		t.Fatal("GET requests were counted as RPC calls")
+	}
+}
+
+// A consensus client that cannot run on this CPU is reported at once, and only
+// while it is unreachable.
+func TestUnsupportedCPU(t *testing.T) {
+	svc, _, _ := service(t, 1, nil, false)
+	bad := true
+	svc.UnsupportedCPU = func() bool { return bad }
+	if s := svc.Snapshot(context.Background()); s.State != "degraded" || !strings.Contains(s.Summary, "processor") || s.Checks[0].State != CheckFail {
+		t.Fatalf("state %s, summary %q, checks %+v", s.State, s.Summary, s.Checks)
+	}
+	bad = false
+	if s := svc.Snapshot(context.Background()); s.State != "starting" {
+		t.Fatalf("state %s without the problem, want starting", s.State)
+	}
+	bad = true
+	svc.pollBeacon(context.Background())
+	if s := svc.Snapshot(context.Background()); s.Checks[0].State != CheckOK {
+		t.Fatalf("consensus check %+v although the client answers", s.Checks[0])
 	}
 }
 

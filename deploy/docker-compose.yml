@@ -55,8 +55,8 @@ services:
       # RPC + dashboard. RPC_BIND=0.0.0.0 makes it reachable from your LAN.
       - "${RPC_BIND:-127.0.0.1}:${RPC_PORT:-8545}:8545"
       - "127.0.0.1:${METRICS_PORT:-6060}:6060"
-      - "${P2P_PORT:-30303}:${P2P_PORT:-30303}"
-      - "${P2P_PORT:-30303}:${P2P_PORT:-30303}/udp"
+      - "${P2P_BIND:+${P2P_BIND}:}${P2P_PORT:-30303}:${P2P_PORT:-30303}"
+      - "${P2P_BIND:+${P2P_BIND}:}${P2P_PORT:-30303}:${P2P_PORT:-30303}/udp"
     logging:
       options:
         max-size: 10m
@@ -78,8 +78,8 @@ services:
       - ${DATA_DIR:-./data}:/blockchain
       - ./consensus/lighthouse-run.sh:/opt/pulselite/lighthouse-run.sh:ro
     ports:
-      - "13000:13000"
-      - "13000:13000/udp"
+      - "${P2P_BIND:+${P2P_BIND}:}13000:13000"
+      - "${P2P_BIND:+${P2P_BIND}:}13000:13000/udp"
       - "127.0.0.1:${BEACON_API_PORT:-3500}:3500"
     # lighthouse-run.sh starts "lighthouse bn" and keeps its database bounded
     # in rpc mode (fresh checkpoint sync on start / when over budget).
@@ -112,8 +112,8 @@ services:
     volumes:
       - ${DATA_DIR:-./data}:/blockchain
     ports:
-      - "13000:13000"
-      - "12000:12000/udp"
+      - "${P2P_BIND:+${P2P_BIND}:}13000:13000"
+      - "${P2P_BIND:+${P2P_BIND}:}12000:12000/udp"
       - "127.0.0.1:${BEACON_API_PORT:-3500}:3500"
     command:
       - --pulsechain

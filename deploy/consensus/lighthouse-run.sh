@@ -19,6 +19,9 @@ set -u
 
 DATADIR=/blockchain/consensus/lighthouse
 PEERS=$DATADIR/known-peers.txt
+# Exists while lighthouse cannot run on this CPU; pulselite shows it on the dashboard.
+BADCPU=/blockchain/consensus/unsupported-cpu
+rm -f "$BADCPU"
 FRESH=${LH_FRESH_START:-false}
 BUDGET_MB=${LH_DB_BUDGET_MB:-0}
 CHECK=${LH_CHECK_SECONDS:-300}
@@ -137,7 +140,12 @@ while :; do
   rc=$?
   discovery=on
   [ -s "$PEERS" ] && discovery=off
-  [ "$rc" = 132 ] && echo "lighthouse-run: this CPU cannot run this lighthouse build (illegal instruction); run the setup script again to get the portable one"
+  if [ "$rc" = 132 ]; then
+    echo "lighthouse-run: this CPU cannot run this lighthouse build (illegal instruction); run the setup script again to get the portable one"
+    mkdir -p "${BADCPU%/*}" && : > "$BADCPU"
+  else
+    rm -f "$BADCPU"
+  fi
   echo "lighthouse-run: lighthouse exited (code $rc); restarting on the existing database"
   sleep 5 &
   wait $!

@@ -374,6 +374,15 @@ func run() error {
 			p, err := full.GasPrice(ctx)
 			return (*big.Int)(p), err
 		},
+		// Written by deploy/consensus/lighthouse-run.sh next to the consensus data.
+		UnsupportedCPU: func() bool {
+			for _, dir := range cfg.DiskWatch {
+				if _, err := os.Stat(filepath.Join(dir, "unsupported-cpu")); err == nil {
+					return true
+				}
+			}
+			return false
+		},
 	}
 	if p2pNode != nil {
 		st.Peers = p2pNode.PeerCount

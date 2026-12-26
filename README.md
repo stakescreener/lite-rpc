@@ -19,7 +19,7 @@
 - **Runs on older CPUs.** On processors without the ADX instructions, setup builds a portable lighthouse-pulse image
   from the official release instead of leaving the node stuck.
 - FusionScan (`scan.pulsefusion.io`) is the suggested block explorer.
-- Name, logo and version number (`0.9.12-ss.4`).
+- Name, logo and version number (`0.9.12-ss.5`).
 
 The full list is in [MODIFICATIONS.md](MODIFICATIONS.md). The changes were written with the help of AI (Claude)
 and tested, but not independently audited. Report problems with this version in
@@ -153,7 +153,7 @@ the `docker` group have full control of the computer.
 **2. Get the code.**
 
 ```bash
-git clone --branch v0.9.12-ss.4 https://github.com/stakescreener/lite-rpc.git
+git clone --branch v0.9.12-ss.5 https://github.com/stakescreener/lite-rpc.git
 cd lite-rpc
 ```
 
@@ -201,7 +201,9 @@ For more peers, open/forward **TCP+UDP 30303** (execution p2p) and
 **TCP+UDP 13000** (consensus p2p) on your router. It works without this,
 with fewer peers. On Linux, Docker publishes these two ports itself, past `ufw`
 rules. Only the p2p ports are reachable from outside; the RPC stays on
-127.0.0.1 unless you use `--lan`.
+127.0.0.1 unless you use `--lan`. To close the p2p ports as well, set
+`P2P_BIND=127.0.0.1` in `deploy/.env` and run setup again; the node then only
+connects out.
 
 ### Troubleshooting the first start
 
@@ -235,9 +237,7 @@ rules. Only the p2p ports are reachable from outside; the RPC stays on
   client". The setup scripts detect this and build a local image with the
   "portable" program from the same official lighthouse-pulse release, verified
   by its SHA-256 (`deploy/consensus/Dockerfile.portable`). If you start the
-  containers without the setup script, run it once first.
-* **"Not working: no new blocks"** for a few seconds during the first start:
-  the node is still catching up. Wait for READY.
+  containers without it, the dashboard tells you to run the setup script.
 
 ### Go dependencies
 
@@ -340,6 +340,9 @@ or add the network manually:
 | Chain ID | `369` |
 | Currency symbol | `PLS` |
 | Block explorer | `https://scan.pulsefusion.io` (FusionScan; official: `https://scan.pulsechain.com`) |
+
+If your wallet already has PulseChain, changing its RPC URL does not change its
+block explorer; set that field separately if you want FusionScan.
 
 Then select that network. Dapps that use your wallet's connection (the usual
 "Connect wallet" flow: swaps, staking, token pages) automatically read
