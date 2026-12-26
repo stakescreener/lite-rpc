@@ -78,6 +78,32 @@ case "$DATA_DIR" in
     fi ;;
 esac
 
+# The published lighthouse image needs a CPU with the ADX instructions; without
+# them it crashes over and over (exit code 132). Check inside a container, where
+# the flags are visible on every OS, and build the portable variant if needed.
+PORTABLE=pulselite-lighthouse:v2.5.1-portable
+LH_IMAGE=$(grep '^LIGHTHOUSE_IMAGE=' .env | cut -d= -f2- | tr -d '\r' || true)
+if [ "$CL" = lighthouse ] && { [ -z "$LH_IMAGE" ] || [ "$LH_IMAGE" = "$PORTABLE" ]; }; then
+  LH_VERSION=$(grep '^LIGHTHOUSE_PULSE_VERSION=' .env | cut -d= -f2 | tr -d '\r' || true)
+  LH_VERSION=${LH_VERSION:-v2.5.1}
+  echo "Checking whether this CPU can run the consensus client (downloads its image the first time)..."
+  RC=0
+  docker run --rm --entrypoint sh "registry.gitlab.com/pulsechaincom/lighthouse-pulse:$LH_VERSION" \
+    -c 'test $(uname -m) != x86_64 || grep -qw adx /proc/cpuinfo' || RC=$?
+  if [ "$RC" = 1 ]; then
+    [ "$LH_VERSION" = v2.5.1 ] ||
+      docker_fail "This CPU has no ADX instructions and needs the portable lighthouse, which is only prepared for v2.5.1. Set LIGHTHOUSE_PULSE_VERSION=v2.5.1 in deploy/.env, or LIGHTHOUSE_IMAGE to your own portable image."
+    echo "This CPU has no ADX instructions: preparing the portable version of lighthouse."
+    docker build -t "$PORTABLE" -f consensus/Dockerfile.portable consensus ||
+      docker_fail "Preparing the portable lighthouse failed (see the messages above). Fix the problem and run setup again."
+    set_env LIGHTHOUSE_IMAGE "$PORTABLE"
+  elif [ "$RC" = 0 ]; then
+    set_env LIGHTHOUSE_IMAGE ""
+  else
+    docker_fail "Could not start the consensus client's image (see the messages above). Fix the problem and run setup again."
+  fi
+fi
+
 echo "Starting StakeScreener Lite RPC: mode=${MODE} consensus=${CL} profiles=${PROFILES}"
 docker compose up -d --build ||
   docker_fail "Starting the containers failed (see the messages above). Fix the problem and run setup again."

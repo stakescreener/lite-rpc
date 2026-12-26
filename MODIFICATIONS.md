@@ -5,6 +5,16 @@ StakeScreener Lite RPC is based on PulseChain Lite RPC v0.9.12 by DevJuyoung
 (see LICENSE.txt). The bundled go-pulse / go-ethereum packages in pulselite/vendor keep their own licenses
 (see the COPYING files there) and are not modified.
 
+## 0.9.12-ss.4 (26 Dec 2026)
+
+- deploy/consensus/Dockerfile.portable (new), deploy/scripts/setup.sh, setup.ps1, deploy/docker-compose.yml, deploy/.env:
+  on x86-64 CPUs without the ADX instructions, setup builds a local image with the portable program of the official
+  lighthouse-pulse v2.5.1 release (checked by SHA-256). The published image crashes there with exit code 132, which
+  neither the script nor the dashboard showed.
+- deploy/consensus/lighthouse-run.sh: the log explains exit code 132.
+- deploy/scripts/require-docker.sh: on Linux, missing permission for Docker is no longer reported as "Docker is not running".
+- README.md: older CPUs, docker group, ports and ufw, eth/69 in the layout.
+
 ## 0.9.12-ss.3 (26 Dec 2026)
 
 - pulselite/internal/p2pnet/bootnodes.go (new, with test), pulselite/cmd/pulselite/main.go, pulselite/internal/config/config.go:

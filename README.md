@@ -16,8 +16,10 @@
   and 2 that answer state requests are dialled directly until your node has found and remembered its own.
   These are other people's servers and can disappear. If the dashboard shows no peer that serves state for more
   than 15 minutes, please open an issue.
+- **Runs on older CPUs.** On processors without the ADX instructions, setup builds a portable lighthouse-pulse image
+  from the official release instead of leaving the node stuck.
 - FusionScan (`scan.pulsefusion.io`) is the suggested block explorer.
-- Name, logo and version number (`0.9.12-ss.3`).
+- Name, logo and version number (`0.9.12-ss.4`).
 
 The full list is in [MODIFICATIONS.md](MODIFICATIONS.md). The changes were written with the help of AI (Claude)
 and tested, but not independently audited. Report problems with this version in
@@ -144,10 +146,14 @@ not running, the setup scripts try to start it and wait up to 3 minutes;
 if that fails, they stop with "Unable to start Docker. Please start Docker
 Desktop ... and try again."
 
+On Linux your user must be allowed to use Docker. If setup reports that it is
+not, run `sudo usermod -aG docker $USER`, then log out and in again. Members of
+the `docker` group have full control of the computer.
+
 **2. Get the code.**
 
 ```bash
-git clone --branch v0.9.12-ss.3 https://github.com/stakescreener/lite-rpc.git
+git clone --branch v0.9.12-ss.4 https://github.com/stakescreener/lite-rpc.git
 cd lite-rpc
 ```
 
@@ -193,7 +199,9 @@ the Beacon API), `-NoWait` / `--no-wait`.
 
 For more peers, open/forward **TCP+UDP 30303** (execution p2p) and
 **TCP+UDP 13000** (consensus p2p) on your router. It works without this,
-with fewer peers.
+with fewer peers. On Linux, Docker publishes these two ports itself, past `ufw`
+rules. Only the p2p ports are reachable from outside; the RPC stays on
+127.0.0.1 unless you use `--lan`.
 
 ### Troubleshooting the first start
 
@@ -220,6 +228,16 @@ with fewer peers.
 * **Docker base images** (`golang`, `debian`, lighthouse) are downloaded
   from Docker Hub/GitLab once per machine, then reused from Docker's local
   image store.
+
+* **Older CPUs** (x86-64 without the ADX instructions: Intel before the 5th
+  generation, AMD before Ryzen): the published lighthouse image crashes there
+  with exit code 132 and the node stays on "Starting: waiting for the consensus
+  client". The setup scripts detect this and build a local image with the
+  "portable" program from the same official lighthouse-pulse release, verified
+  by its SHA-256 (`deploy/consensus/Dockerfile.portable`). If you start the
+  containers without the setup script, run it once first.
+* **"Not working: no new blocks"** for a few seconds during the first start:
+  the node is still catching up. Wait for READY.
 
 ### Go dependencies
 
@@ -612,7 +630,7 @@ pulselite/              Go module (imports ../go-pulse via replace; all deps ven
   cmd/pulselite         the service
   cmd/litecheck         compare / disk / load / health checks (in the image)
   cmd/capture           fixture capture, live p2p smoke test, benchmark
-  internal/p2pnet       devp2p client (eth/68 + snap/1) and p2p state backend
+  internal/p2pnet       devp2p client (eth/69, eth/68 + snap/1) and p2p state backend
   internal/proof        EIP-1186 verification (trie.VerifyProof)
   internal/verified     partial-trie state reader, discovery rounds, bulk fetch, collapse siblings
   internal/exec         block execution, payload building, eth_call/estimate

@@ -64,7 +64,7 @@ services:
 
   # Default consensus client: lighthouse-pulse.
   lighthouse:
-    image: registry.gitlab.com/pulsechaincom/lighthouse-pulse:${LIGHTHOUSE_PULSE_VERSION:-v2.5.1}
+    image: ${LIGHTHOUSE_IMAGE:-registry.gitlab.com/pulsechaincom/lighthouse-pulse:${LIGHTHOUSE_PULSE_VERSION:-v2.5.1}}
     profiles: ["lighthouse"]
     restart: unless-stopped
     stop_grace_period: 3m
@@ -152,7 +152,7 @@ services:
   # the slot over p2p, so expect missed attestations.
   # Add "validator" (lighthouse) or "validator-prysm" to COMPOSE_PROFILES.
   validator:
-    image: registry.gitlab.com/pulsechaincom/lighthouse-pulse:${LIGHTHOUSE_PULSE_VERSION:-v2.5.1}
+    image: ${LIGHTHOUSE_IMAGE:-registry.gitlab.com/pulsechaincom/lighthouse-pulse:${LIGHTHOUSE_PULSE_VERSION:-v2.5.1}}
     profiles: ["validator"]
     restart: unless-stopped
     volumes:

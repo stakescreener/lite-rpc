@@ -47,6 +47,32 @@ Set-EnvValue "LH_FRESH_START" $(if ($experimental) { "false" } else { "true" })
 Set-EnvValue "LH_DB_BUDGET_MB" $(if ($experimental) { "0" } else { "2000" })
 Set-EnvValue "COMPOSE_PROFILES" ($profiles -join ",")
 Set-EnvValue "RPC_BIND" $(if ($Lan) { "0.0.0.0" } else { "127.0.0.1" })
+
+# The published lighthouse image needs a CPU with the ADX instructions; without
+# them it crashes over and over (exit code 132). Check inside a container, where
+# the flags are visible on every OS, and build the portable variant if needed.
+$portable = "pulselite-lighthouse:v2.5.1-portable"
+$lhImage = ([regex]::Match($envText, "(?m)^LIGHTHOUSE_IMAGE=(.*)$").Groups[1].Value).Trim()
+if ($Consensus -eq "lighthouse" -and ($lhImage -eq "" -or $lhImage -eq $portable)) {
+    $lhVersion = ([regex]::Match($envText, "(?m)^LIGHTHOUSE_PULSE_VERSION=(.*)$").Groups[1].Value).Trim()
+    if (-not $lhVersion) { $lhVersion = "v2.5.1" }
+    Write-Host "Checking whether this CPU can run the consensus client (downloads its image the first time)..."
+    docker run --rm --entrypoint sh "registry.gitlab.com/pulsechaincom/lighthouse-pulse:$lhVersion" -c 'test $(uname -m) != x86_64 || grep -qw adx /proc/cpuinfo'
+    $rc = $LASTEXITCODE
+    if ($rc -eq 1) {
+        if ($lhVersion -ne "v2.5.1") {
+            Stop-WithMessage "This CPU has no ADX instructions and needs the portable lighthouse, which is only prepared for v2.5.1. Set LIGHTHOUSE_PULSE_VERSION=v2.5.1 in deploy\.env, or LIGHTHOUSE_IMAGE to your own portable image."
+        }
+        Write-Host "This CPU has no ADX instructions: preparing the portable version of lighthouse."
+        docker build -t $portable -f consensus/Dockerfile.portable consensus
+        if ($LASTEXITCODE -ne 0) { Stop-WithMessage "Preparing the portable lighthouse failed (see the messages above). Fix the problem and run setup again." }
+        Set-EnvValue "LIGHTHOUSE_IMAGE" $portable
+    } elseif ($rc -eq 0) {
+        Set-EnvValue "LIGHTHOUSE_IMAGE" ""
+    } else {
+        Stop-WithMessage "Could not start the consensus client's image (see the messages above). Fix the problem and run setup again."
+    }
+}
 [IO.File]::WriteAllText($EnvFile, $envText)
 
 # A host-path DATA_DIR gets its JWT here; a named volume gets it from pulselite.

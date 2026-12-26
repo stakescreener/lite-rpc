@@ -52,6 +52,10 @@ require_docker() {
         [ -n "$started" ] || { open -a Docker >/dev/null 2>&1 && started=1; }
         ;;
       *)
+        info=$(docker info 2>&1 || true)
+        if printf '%s' "$info" | grep -qi "permission denied"; then
+          docker_fail "Docker is running, but your user is not allowed to use it. Run: sudo usermod -aG docker \$USER, then log out and in again. (Members of the docker group have full control of this computer.)"
+        fi
         docker_fail "Docker is not running. Please start Docker (for example: sudo systemctl start docker) and try again." ;;
     esac
     [ -n "$started" ] || docker_fail "Docker is not running. Please start Docker and try again."

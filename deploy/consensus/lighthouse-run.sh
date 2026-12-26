@@ -137,6 +137,7 @@ while :; do
   rc=$?
   discovery=on
   [ -s "$PEERS" ] && discovery=off
+  [ "$rc" = 132 ] && echo "lighthouse-run: this CPU cannot run this lighthouse build (illegal instruction); run the setup script again to get the portable one"
   echo "lighthouse-run: lighthouse exited (code $rc); restarting on the existing database"
   sleep 5 &
   wait $!
