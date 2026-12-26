@@ -393,9 +393,26 @@ func TestFetchBodyForFullTransactions(t *testing.T) {
 	if len(fetched) != 2 || fetched[0] != b4.Hash() || fetched[1] != b4.Hash() {
 		t.Fatalf("fetched %v", fetched)
 	}
+	// Without full transactions the block is served without their hashes
+	// when no peer has the body, and the engine endpoint does not ask.
+	blk = nil
+	e.mustCall(t, &blk, "eth_getBlockByNumber", "0x4", false)
+	if blk["hash"] != b4.Hash().Hex() || len(fetched) != 3 {
+		t.Fatalf("block %v, fetched %d times", blk["hash"], len(fetched))
+	}
+	e.b.Engine = true
+	e.mustCall(t, &blk, "eth_getBlockByNumber", "0x4", false)
+	e.b.Engine = false
+	if len(fetched) != 3 {
+		t.Fatal("engine endpoint fetched a body for a header")
+	}
 	e.b.FetchBody = func(_ context.Context, h common.Hash) error {
 		e.ch.AddBlock(b4)
 		return nil
+	}
+	e.mustCall(t, &blk, "eth_getBlockByNumber", "0x4", false)
+	if txs, _ := blk["transactions"].([]any); len(txs) != len(b4.Transactions()) {
+		t.Fatalf("transactions = %v, want %d hashes", blk["transactions"], len(b4.Transactions()))
 	}
 	e.mustCall(t, &blk, "eth_getBlockByNumber", "0x4", true)
 	if len(blk["transactions"].([]any)) != len(b4.Transactions()) {

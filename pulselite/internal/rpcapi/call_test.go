@@ -92,11 +92,13 @@ func TestCallRevertReason(t *testing.T) {
 		t.Fatalf("error data = %v, want 0xdead", de)
 	}
 
-	// A revert without data is a plain execution error.
-	err = e.call(t, &ret, "eth_call", map[string]any{"data": hexutil.Bytes{0x60, 0x00, 0x60, 0x00, 0xfd}}, "latest")
-	wantErr(t, err, "execution reverted")
-	if errors.As(err, &de) && de.ErrorData() != nil {
-		t.Fatalf("revert without data carries error data %v", de.ErrorData())
+	// A revert without data has the same code, with empty data, as in go-pulse.
+	empty := map[string]any{"data": hexutil.Bytes{0x60, 0x00, 0x60, 0x00, 0xfd}}
+	for _, err := range []error{e.call(t, &ret, "eth_call", empty, "latest"), e.call(t, &gas, "eth_estimateGas", empty)} {
+		wantErr(t, err, "execution reverted")
+		if !errors.As(err, &de) || de.ErrorData() != "0x" || !errors.As(err, &ec) || ec.ErrorCode() != 3 {
+			t.Fatalf("revert without data: %#v, want code 3 and data 0x", err)
+		}
 	}
 }
 

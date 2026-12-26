@@ -10,6 +10,7 @@ import (
 	"math/big"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
@@ -434,7 +435,7 @@ func (api *EthAPI) call(ctx context.Context, args TransactionArgs, bnh *rpc.Bloc
 	if err != nil {
 		return nil, api.stateErr(h, err)
 	}
-	if len(res.Revert()) > 0 {
+	if errors.Is(res.Err, vm.ErrExecutionReverted) { // with or without data, as in go-pulse
 		return nil, newRevertError(res.Revert())
 	}
 	return res.Return(), res.Err
@@ -463,7 +464,7 @@ func (api *EthAPI) EstimateGas(ctx context.Context, args TransactionArgs, bnh *r
 	}
 	gas, revert, err := api.b.Exec.EstimateGas(ctx, h, msg, api.b.GasCap, so)
 	if err != nil {
-		if len(revert) > 0 {
+		if len(revert) > 0 || errors.Is(err, vm.ErrExecutionReverted) {
 			return 0, newRevertError(revert)
 		}
 		return 0, api.stateErr(h, err)
@@ -490,10 +491,8 @@ func (api *EthAPI) GetBlockByNumber(ctx context.Context, number rpc.BlockNumber,
 		}
 		return nil, nil
 	}
-	if fullTx && api.b.Chain.Body(h.Hash()) == nil && api.b.FetchBody != nil {
-		if err := api.b.FetchBody(ctx, h.Hash()); err != nil {
-			return nil, err
-		}
+	if err := api.needBody(ctx, h.Hash(), fullTx); err != nil {
+		return nil, err
 	}
 	return api.blockJSON(h, fullTx), nil
 }
@@ -514,12 +513,28 @@ func (api *EthAPI) GetBlockByHash(ctx context.Context, hash common.Hash, fullTx 
 	if h == nil {
 		return nil, nil
 	}
-	if fullTx && api.b.Chain.Body(hash) == nil && api.b.FetchBody != nil {
-		if err := api.b.FetchBody(ctx, hash); err != nil {
-			return nil, err
-		}
+	if err := api.needBody(ctx, hash, fullTx); err != nil {
+		return nil, err
 	}
 	return api.blockJSON(h, fullTx), nil
+}
+
+// needBody downloads a missing block body. Without fullTx the body is needed for
+// the transaction hashes; if no peer has it, the block is served without them
+// rather than not at all. The consensus client only needs the header then.
+func (api *EthAPI) needBody(ctx context.Context, hash common.Hash, fullTx bool) error {
+	if api.b.FetchBody == nil || (!fullTx && api.b.Engine) || api.b.Chain.Body(hash) != nil {
+		return nil
+	}
+	if !fullTx {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+	}
+	if err := api.b.FetchBody(ctx, hash); err != nil && fullTx {
+		return err
+	}
+	return nil
 }
 
 func (api *EthAPI) blockJSON(h *types.Header, fullTx bool) map[string]any {

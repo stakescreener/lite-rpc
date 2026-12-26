@@ -34,12 +34,14 @@ var ExtraBootnodes = []string{
 }
 
 // StatePeers are dialled directly on start while fewer than minGoodPeers peers
-// are remembered. Peers that answer state requests are rare: on 26 Dec 2026 a
-// survey found 311 PulseChain nodes; 75 of the 121 candidates for state could be
-// connected, and only these two answered with valid proofs. A fresh
-// node using only discovery had not found either after 15 minutes. Every answer
-// is verified as usual. The list goes stale: refresh it with each release.
+// are remembered. Peers that answer state requests are rare: a survey on
+// 26 Dec 2026 found 311 PulseChain nodes, 121 of them candidates for state, and
+// only these three answered with valid proofs (the first one is often full and
+// answers once it has a free slot). A fresh node that relied on discovery alone
+// was ready after 3 minutes in one test and not after 15 in another. Every
+// answer is verified as usual. The list goes stale: refresh it with each release.
 var StatePeers = []string{
+	"enode://3677d1aa51f0b0d941e94d8ba588482f424d3d5bc8ebb9eb3100b209fc09be136b400b5a00f53089f3e4fc765a7e5a9c2d6668680bd04643f0c6629a4d4c9fba@136.243.90.100:30303",
 	"enode://6a2afdb92422ae899c5e0cd1dae384f3e3d8cca6459670417e2284e7227813224f1868ccad69c3b88c352f3c432af59f43d08745fbb974537cbd9a4d6bbea578@208.91.111.238:37496",
 	"enode://b22e213c2cb051aea11821559da10f3b70f1bc0b67b8d0505d562de3dee580fb785378fb98c6191c47df71ba20a0b93bdf15b0661f26c8728d92b6c284ab2dfa@84.32.71.209:30303",
 }

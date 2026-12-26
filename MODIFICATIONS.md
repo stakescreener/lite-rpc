@@ -11,6 +11,10 @@ StakeScreener Lite RPC is based on PulseChain Lite RPC v0.9.12 by DevJuyoung
   the dashboard, /ready and setup say when the consensus client cannot run on the processor (exit code 132).
 - pulselite/internal/follow/follower.go, pulselite/internal/chain/chain.go (with a test): downloading older headers no
   longer moves the head back to the block it had when the download started ("Chain reorg" warnings during the first start).
+- pulselite/internal/rpcapi/eth.go (with tests): eth_getBlockByNumber/ByHash return the transaction hashes of blocks older than
+  the logs window too (the body is downloaded and verified on demand); a revert without data has error code 3 and data "0x"
+  in eth_call and eth_estimateGas, as in go-pulse.
+- pulselite/internal/p2pnet/bootnodes.go: a third node that answers state requests.
 - pulselite/internal/status/status.go: an old head right after the start is "catching up", not "Not working".
 - deploy/docker-compose.yml, deploy/.env: P2P_BIND closes the p2p ports to other nodes. Empty = open, as before.
 - README.md: P2P_BIND, block explorer in wallets that already have PulseChain.
