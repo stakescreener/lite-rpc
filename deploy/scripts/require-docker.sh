@@ -41,7 +41,7 @@ require_docker() {
           fi
         done ;;
       Darwin)
-        started = ""
+        started=""
         for app in "/Applications/Docker.app" "$HOME/Applications/Docker.app"; do
           if [ -d "$app" ]; then
             open -a "$app" >/dev/null 2>&1 && started=1

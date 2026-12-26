@@ -11,6 +11,9 @@ StakeScreener Lite RPC is based on PulseChain Lite RPC v0.9.12 by DevJuyoung
   24 more nodes for peer discovery. None of the 10 built-in PulseChain bootnodes answered over UDP, so a fresh
   installation found no peers. PULSELITE_P2P_BOOTNODES / --p2p.bootnodes still replaces the whole list.
 - deploy/scripts/*.sh are executable, so `./scripts/setup.sh` works as described in the README.
+- deploy/scripts/require-docker.sh: `started = ""` is now `started=""`. On macOS the script stopped with
+  "started: command not found" instead of starting Docker Desktop.
+- README.md: how to take over your own settings from another folder.
 
 ## 0.9.12-ss.2 (26 Dec 2026)
 

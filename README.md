@@ -24,6 +24,9 @@ and tested, but not independently audited. Report problems with this version in
 > containers, ports and image tag (`pulselite:local`). Running its setup **replaces** the original
 > installation; the two do not run side by side. With the default settings they share the data volume,
 > which works because the data format is the same. To go back, run the setup in the original repository again.
+>
+> Your own settings are not carried over between folders. If you changed `deploy/.env` or added a
+> `deploy/docker-compose.override.yml`, copy those changes to the new `deploy/` folder before you run the setup.
 
 The rest of this file is the original README with small corrections; "Lite RPC" below means both versions
 unless noted.
