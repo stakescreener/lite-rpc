@@ -1,15 +1,16 @@
 package p2pnet
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/ethereum/go-ethereum/p2p/enode"
 	"github.com/ethereum/go-ethereum/params"
 )
 
-func TestExtraBootnodes(t *testing.T) {
+func TestBuiltInNodes(t *testing.T) {
 	seen := map[enode.ID]bool{}
-	for _, url := range append(append([]string{}, params.PulseChainBootnodes...), ExtraBootnodes...) {
+	for _, url := range slices.Concat(params.PulseChainBootnodes, ExtraBootnodes, StatePeers) {
 		n, err := enode.ParseV4(url)
 		if err != nil {
 			t.Fatalf("%s: %v", url, err)

@@ -32,3 +32,14 @@ var ExtraBootnodes = []string{
 	"enode://2f5db24c020248c25421f63feb42d0dcbf5a09121fb23889ebbf3857b33ca8919ea63ee0e6f92530a8a7341e808b44ae1a471477b66a46d657d30c74149bb0a5@64.130.59.47:30306",
 	"enode://47f42a9684a8157270f72eff979645c19be9215a5866ca3b3cc4d18c7d717fbf5ce9bce44216642c70caaa7c5751be76181ec16ca453f6f31b073172d29ba563@157.90.6.6:30309",
 }
+
+// StatePeers are dialled directly on start while fewer than minGoodPeers peers
+// are remembered. Peers that answer state requests are rare: on 26 Dec 2026 a
+// survey found 311 PulseChain nodes; 75 of the 121 candidates for state could be
+// connected, and only these two answered with valid proofs. A fresh
+// node using only discovery had not found either after 15 minutes. Every answer
+// is verified as usual. The list goes stale: refresh it with each release.
+var StatePeers = []string{
+	"enode://6a2afdb92422ae899c5e0cd1dae384f3e3d8cca6459670417e2284e7227813224f1868ccad69c3b88c352f3c432af59f43d08745fbb974537cbd9a4d6bbea578@208.91.111.238:37496",
+	"enode://b22e213c2cb051aea11821559da10f3b70f1bc0b67b8d0505d562de3dee580fb785378fb98c6191c47df71ba20a0b93bdf15b0661f26c8728d92b6c284ab2dfa@84.32.71.209:30303",
+}

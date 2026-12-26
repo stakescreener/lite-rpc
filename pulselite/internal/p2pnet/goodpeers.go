@@ -1,6 +1,7 @@
 package p2pnet
 
 import (
+	"fmt"
 	"os"
 	"strings"
 	"sync"
@@ -20,6 +21,10 @@ var goodPeerGrace = 10 * time.Minute
 
 // goodPeerCheck is how often remembered peers are checked.
 var goodPeerCheck = time.Minute
+
+// minGoodPeers is how many remembered peers make the built-in state peers
+// unnecessary on start.
+const minGoodPeers = 4
 
 type goodPeers struct {
 	mu   sync.Mutex
@@ -84,6 +89,32 @@ func (g *goodPeers) remove(id enode.ID) bool {
 		}
 	}
 	return false
+}
+
+// seed fills a list with fewer than minGoodPeers entries up with urls, so a
+// fresh installation has peers to dial for state. Seeded peers are treated
+// like remembered ones: evict and forgetUnconnected drop them.
+func (g *goodPeers) seed(urls []string) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if len(g.list) >= minGoodPeers {
+		return nil
+	}
+	have := make(map[enode.ID]bool, len(g.list))
+	for _, nd := range g.list {
+		have[nd.ID()] = true
+	}
+	for _, url := range urls {
+		nd, err := enode.ParseV4(url)
+		if err != nil {
+			return fmt.Errorf("state peer %q: %w", url, err)
+		}
+		if len(g.list) < maxGoodPeers && !have[nd.ID()] {
+			have[nd.ID()] = true
+			g.list = append(g.list, nd)
+		}
+	}
+	return nil
 }
 
 func (g *goodPeers) saveLocked() {

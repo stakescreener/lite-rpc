@@ -180,3 +180,35 @@ func TestGoodPeerForgottenAfterLeaving(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+
+// Built-in state peers are used while few peers are remembered.
+func TestSeedGoodPeers(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "good-peers.txt")
+	var urls []string
+	for i := 0; i < maxGoodPeers+2; i++ {
+		urls = append(urls, testEnode(t, 30303+i).URLv4())
+	}
+	g := loadGoodPeers(file)
+	if err := g.seed(urls); err != nil || len(g.nodes()) != maxGoodPeers {
+		t.Fatalf("empty list seeded with %d peers (%v), want %d", len(g.nodes()), err, maxGoodPeers)
+	}
+	g = loadGoodPeers(file)
+	first := testEnode(t, 31000)
+	g.add(first)
+	if err := g.seed(append([]string{first.URLv4()}, urls[:2]...)); err != nil {
+		t.Fatal(err)
+	}
+	if got := g.nodes(); len(got) != 3 || got[0].ID() != first.ID() {
+		t.Fatalf("short list seeded to %v, want the remembered peer first and no duplicate", got)
+	}
+	g = loadGoodPeers("")
+	for i := 0; i < minGoodPeers; i++ {
+		g.add(testEnode(t, 32000+i))
+	}
+	if err := g.seed(urls); err != nil || len(g.nodes()) != minGoodPeers {
+		t.Fatalf("list with enough peers changed to %d (%v)", len(g.nodes()), err)
+	}
+	if err := loadGoodPeers("").seed([]string{"enode://bad"}); err == nil {
+		t.Fatal("bad URL accepted")
+	}
+}

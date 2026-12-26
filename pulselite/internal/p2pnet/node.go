@@ -46,6 +46,9 @@ type Config struct {
 	ListenPort int
 	MaxPeers   int
 	Bootnodes  []string
+	// StatePeers are dialled directly on start while few peers that serve
+	// state are remembered from earlier runs.
+	StatePeers []string
 	NAT        string
 	NetworkID  uint64
 	Chain      *params.ChainConfig
@@ -194,6 +197,10 @@ func New(cfg Config) (*Node, error) {
 		}
 		boot = append(boot, n)
 	}
+	good := loadGoodPeers(filepath.Join(cfg.DataDir, "good-peers.txt"))
+	if err := good.seed(cfg.StatePeers); err != nil {
+		return nil, err
+	}
 	natm, err := nat.Parse(cfg.NAT)
 	if err != nil {
 		return nil, err
@@ -205,7 +212,7 @@ func New(cfg Config) (*Node, error) {
 		dialMix: enode.NewFairMix(0),
 		evicted: make(map[enode.ID]time.Time),
 		pending: make(map[uint64]*pendingReq),
-		good:    loadGoodPeers(filepath.Join(cfg.DataDir, "good-peers.txt")),
+		good:    good,
 		quit:    make(chan struct{}),
 	}
 	n.srv = &p2p.Server{Config: p2p.Config{

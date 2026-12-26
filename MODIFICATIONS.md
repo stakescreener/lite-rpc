@@ -9,7 +9,10 @@ StakeScreener Lite RPC is based on PulseChain Lite RPC v0.9.12 by DevJuyoung
 
 - pulselite/internal/p2pnet/bootnodes.go (new, with test), pulselite/cmd/pulselite/main.go, pulselite/internal/config/config.go:
   24 more nodes for peer discovery. None of the 10 built-in PulseChain bootnodes answered over UDP, so a fresh
-  installation found no peers. PULSELITE_P2P_BOOTNODES / --p2p.bootnodes still replaces the whole list.
+  installation found no peers. PULSELITE_P2P_BOOTNODES / --p2p.bootnodes still replaces all built-in lists.
+- pulselite/internal/p2pnet/goodpeers.go, node.go, bootnodes.go (with tests): 2 nodes that answered state requests
+  with valid proofs are dialled directly on start while fewer than 4 state peers are remembered in good-peers.txt.
+  Most peers advertise state but never answer, so discovery alone left a fresh installation without readable state.
 - deploy/scripts/*.sh are executable, so `./scripts/setup.sh` works as described in the README.
 - deploy/scripts/require-docker.sh: `started = ""` is now `started=""`. On macOS the script stopped with
   "started: command not found" instead of starting Docker Desktop.

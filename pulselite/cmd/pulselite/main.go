@@ -227,7 +227,9 @@ func run() error {
 				"upstreams", upstream.RedactAll(cfg.Upstreams), "timeout", pool.Timeout, "requestLimit", cfg.RPCEVMTimeout+5*time.Second)
 		}
 		bootnodes := cfg.P2PBootnodes
+		var statePeers []string
 		if len(bootnodes) == 0 {
+			statePeers = p2pnet.StatePeers
 			bootnodes = slices.Concat(params.PulseChainBootnodes, p2pnet.ExtraBootnodes)
 		}
 		genesis := core.DefaultPulseChainGenesisBlock().ToBlock()
@@ -236,6 +238,7 @@ func run() error {
 			ListenPort: cfg.P2PPort,
 			MaxPeers:   cfg.P2PMaxPeers,
 			Bootnodes:  bootnodes,
+			StatePeers: statePeers,
 			NAT:        cfg.P2PNAT,
 			NetworkID:  chainCfg.ChainID.Uint64(),
 			Chain:      chainCfg,

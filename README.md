@@ -12,7 +12,10 @@
   you sign can do it through your own node. Overrides are applied locally on top of verified state and are
   discarded after the call. No upstream RPC is needed.
 - **Finds peers on a fresh install.** The 10 built-in PulseChain bootnodes did not answer when we tested them
-  (26 Dec 2026), which left a new installation without peers. 24 public PulseChain nodes were added for discovery.
+  (26 Dec 2026), which left a new installation without peers. 24 public PulseChain nodes were added for discovery,
+  and 2 that answer state requests are dialled directly until your node has found and remembered its own.
+  These are other people's servers and can disappear. If the dashboard shows no peer that serves state for more
+  than 15 minutes, please open an issue.
 - FusionScan (`scan.pulsefusion.io`) is the suggested block explorer.
 - Name, logo and version number (`0.9.12-ss.3`).
 
@@ -512,7 +515,7 @@ All flags have `PULSELITE_*` environment equivalents (see `deploy/.env`).
 | `--experimental.validator` | `false` | required for `validator` / `full` |
 | `--rpc.port` / `--rpc.corsdomain` / `--rpc.vhosts` | 8545 / `*` / `*` | public RPC (host binding: `RPC_BIND` in `.env`) |
 | `--rpc.mintip` | `-1` | lowest tip, in wei, that `eth_maxPriorityFeePerGas` and `eth_gasPrice` suggest (0 = no minimum, -1 = the chain's default: 1000000 on 943, none elsewhere) |
-| `--p2p.port` / `--p2p.maxpeers` / `--p2p.nat` / `--p2p.bootnodes` | 30303 / 50 / any / PulseChain bootnodes + built-in list (`internal/p2pnet/bootnodes.go`) | devp2p |
+| `--p2p.port` / `--p2p.maxpeers` / `--p2p.nat` / `--p2p.bootnodes` | 30303 / 50 / any / PulseChain bootnodes + built-in lists (`internal/p2pnet/bootnodes.go`) | devp2p |
 | `--upstream` | *(empty)* | opt-in trusted RPC endpoints: the public RPC proxies to them (unverified), or see `--upstream.hybrid` |
 | `--upstream.hybrid` | `false` | with `--upstream`: forward only `eth_call` and `eth_getLogs` to the upstreams (unverified, p2p fallback); everything else uses p2p |
 | `--upstream.timeout` | `0` (20s; 8s in validating modes) | time each upstream gets per request before the next one (then p2p in hybrid mode) is tried; keep below `--rpc.evmtimeout` |
