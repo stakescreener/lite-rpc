@@ -5,10 +5,13 @@ StakeScreener Lite RPC is based on PulseChain Lite RPC v0.9.12 by DevJuyoung
 (see LICENSE.txt). The bundled go-pulse / go-ethereum packages in pulselite/vendor keep their own licenses
 (see the COPYING files there) and are not modified.
 
-## Unreleased
+## 0.9.12-ss.6 (26 Dec 2026)
 
 - pulselite/internal/engineapi/api.go (with a test): in rpc mode the head is not moved back more than 8 blocks along the same
   chain when the consensus client restarts from its checkpoint (was 64, so a restart could serve older state for a moment).
+- pulselite/internal/p2pnet/nodefilter.go (new, with a test), node.go: own filter for discovered nodes. enode.AsyncFilter of
+  go-pulse can wait forever when it is closed; the node then did not stop and Docker killed it after a minute.
+- pulselite/cmd/pulselite/main.go (with a test): stopping waits at most 15 s for the p2p part.
 
 ## 0.9.12-ss.5 (26 Dec 2026)
 

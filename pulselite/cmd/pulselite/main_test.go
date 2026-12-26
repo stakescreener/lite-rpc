@@ -388,3 +388,16 @@ func TestServesUntilSignalOnP2P(t *testing.T) {
 		t.Fatalf("health deposits %v; want an unfinished scan with 0 logs", health["deposits"])
 	}
 }
+
+func TestStopWithin(t *testing.T) {
+	start := time.Now()
+	stopWithin(50*time.Millisecond, "stuck", func() { select {} })
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("waited %s for a stuck part", d)
+	}
+	stopped := false
+	stopWithin(time.Minute, "quick", func() { stopped = true })
+	if !stopped {
+		t.Fatal("did not wait for the part to stop")
+	}
+}

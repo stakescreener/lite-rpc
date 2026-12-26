@@ -261,7 +261,7 @@ func (n *Node) Start() error {
 	// TCP + RLPx + status handshake. The `snap` record entry is not required:
 	// most go-pulse nodes serve snap without advertising it.
 	if d := n.srv.DiscoveryV4(); d != nil {
-		resolve := func(_ context.Context, nd *enode.Node) *enode.Node {
+		resolve := func(nd *enode.Node) *enode.Node {
 			if n.isEvicted(nd.ID()) {
 				return nil
 			}
@@ -271,7 +271,7 @@ func (n *Node) Start() error {
 			}
 			return nn
 		}
-		it := enode.AsyncFilter(d.RandomNodes(), resolve, 16)
+		it := newNodeFilter(d.RandomNodes(), resolve, 16)
 		n.dialMix.AddSource(enode.NewBufferIter(enode.Filter(it, n.dialable), 4))
 	}
 	// Static peers are dialled right away and redialled whenever they drop.

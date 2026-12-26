@@ -255,7 +255,7 @@ func run() error {
 		if err := p2pNode.Start(); err != nil {
 			return fmt.Errorf("start p2p: %w", err)
 		}
-		defer p2pNode.Stop()
+		defer stopWithin(15*time.Second, "p2p node", p2pNode.Stop)
 		backend = &p2pnet.Backend{Node: p2pNode, Parallel: 64, RootOf: func(at verified.BlockRef) (common.Hash, bool) {
 			if h := ch.Header(at.Hash); h != nil {
 				return h.Root, true
@@ -499,4 +499,19 @@ func run() error {
 		os.Exit(2)
 	}
 	return nil
+}
+
+// stopWithin runs stop, but does not wait for it longer than limit, so one
+// stuck part cannot keep the process from closing its databases and exiting.
+func stopWithin(limit time.Duration, name string, stop func()) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		stop()
+	}()
+	select {
+	case <-done:
+	case <-time.After(limit):
+		log.Warn("Still not stopped; exiting anyway", "part", name, "after", limit)
+	}
 }
