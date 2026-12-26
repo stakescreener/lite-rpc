@@ -100,16 +100,13 @@ func TestCallRevertReason(t *testing.T) {
 	}
 }
 
-func TestCallRejectsOverrides(t *testing.T) {
+func TestCallArguments(t *testing.T) {
 	e := newEnv(t, envOpts{})
 	call := map[string]any{"to": e.tc.Store}
 	var ret hexutil.Bytes
-	override := map[string]any{e.tc.Sender.Hex(): map[string]any{"balance": "0x1"}}
-	wantErr(t, e.call(t, &ret, "eth_call", call, "latest", override), "state/block overrides are not supported by the lite node")
-	wantErr(t, e.call(t, &ret, "eth_call", call, "latest", nil, map[string]any{"number": "0x1"}),
-		"state/block overrides are not supported by the lite node")
 	var gas hexutil.Uint64
-	wantErr(t, e.call(t, &gas, "eth_estimateGas", call, "latest", override), "state/block overrides are not supported by the lite node")
+	wantErr(t, e.call(t, &ret, "eth_call", call, "latest", nil, map[string]any{"number": "0x1"}),
+		"block overrides are not supported by the lite node")
 	// Empty overrides are accepted.
 	e.mustCall(t, &ret, "eth_call", call, "latest", map[string]any{}, nil)
 	e.mustCall(t, &gas, "eth_estimateGas", call, nil, map[string]any{})
@@ -182,14 +179,14 @@ func TestToMessage(t *testing.T) {
 	wantErr(t, err, "both gasPrice and (maxFeePerGas or maxPriorityFeePerGas) specified")
 }
 
-func TestNoOverrides(t *testing.T) {
+func TestNoBlockOverrides(t *testing.T) {
 	raw := func(s string) *json.RawMessage { r := json.RawMessage(s); return &r }
 	for _, ok := range []*json.RawMessage{nil, raw(""), raw("null"), raw("{}")} {
-		if err := noOverrides(ok); err != nil {
-			t.Errorf("noOverrides(%v) = %v", ok, err)
+		if err := noBlockOverrides(ok); err != nil {
+			t.Errorf("noBlockOverrides(%v) = %v", ok, err)
 		}
 	}
-	wantErr(t, noOverrides(raw(`{"0x1":{}}`)), "state/block overrides are not supported by the lite node")
+	wantErr(t, noBlockOverrides(raw(`{"number":"0x1"}`)), "block overrides are not supported by the lite node")
 }
 
 func TestSendRawTransaction(t *testing.T) {

@@ -445,7 +445,7 @@ imports optimistically. `INVALID` is only returned for malformed payloads.
 |---|---|
 | `eth_chainId`, `net_version`, `net_listening`, `net_peerCount`, `web3_clientVersion`, `web3_sha3`, `eth_syncing`, `eth_blockNumber`, `eth_accounts`, `eth_mining`, `eth_hashrate` | |
 | `eth_getBalance`, `eth_getTransactionCount`, `eth_getCode`, `eth_getStorageAt` | verified; `latest`/`safe`/`finalized`/number/hash within the state window (~120 blocks, what snap peers serve) |
-| `eth_call`, `eth_estimateGas` | verified state; state/block overrides not supported |
+| `eth_call`, `eth_estimateGas` | verified state; state overrides (`balance`, `nonce`, `code`, `state`, `stateDiff`) are applied locally on top of it; block overrides and `movePrecompileToAddress` not supported |
 | `eth_getBlockByNumber`, `eth_getBlockByHash`, `eth_getTransactionByHash`, … | headers for 8192 blocks, bodies for 1024 blocks |
 | `eth_getTransactionReceipt`, `eth_getBlockReceipts`, `eth_getLogs` | 1024-block window only (no log history) |
 | `eth_gasPrice`, `eth_maxPriorityFeePerGas`, `eth_feeHistory` | computed from the window |

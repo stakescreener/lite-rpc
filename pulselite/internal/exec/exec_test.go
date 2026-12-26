@@ -190,7 +190,7 @@ func TestCallAndEstimate(t *testing.T) {
 	for _, slot := range []int64{1, 2, 50, 299, 5000} {
 		s := common.BigToHash(bigInt(slot))
 		msg := callMsg(tc.Sender, tc.Store, s.Bytes())
-		res, err := ex.Call(context.Background(), head, msg)
+		res, err := ex.Call(context.Background(), head, msg, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -198,7 +198,7 @@ func TestCallAndEstimate(t *testing.T) {
 			t.Fatalf("slot %d: call returned %x, full state %x", slot, got, want)
 		}
 	}
-	gas, _, err := ex.EstimateGas(context.Background(), head, callMsg(tc.Sender, tc.Store, testutil.StoreCall(common.BigToHash(bigInt(77777)), common.BigToHash(bigInt(1)))), 30_000_000)
+	gas, _, err := ex.EstimateGas(context.Background(), head, callMsg(tc.Sender, tc.Store, testutil.StoreCall(common.BigToHash(bigInt(77777)), common.BigToHash(bigInt(1)))), 30_000_000, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

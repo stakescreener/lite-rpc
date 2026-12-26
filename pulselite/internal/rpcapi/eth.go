@@ -365,9 +365,30 @@ func newRevertError(ret []byte) *revertError {
 	return &revertError{error: err, reason: hexutil.Encode(ret)}
 }
 
-func noOverrides(raw *json.RawMessage) error {
-	if raw != nil && len(*raw) > 0 && string(*raw) != "null" && string(*raw) != "{}" {
-		return errors.New("state/block overrides are not supported by the lite node")
+// invalidParamsError is a JSON-RPC "invalid params" error.
+type invalidParamsError struct{ error }
+
+func (invalidParamsError) ErrorCode() int { return -32602 }
+
+// parseStateOverride decodes the state override set of eth_call and
+// eth_estimateGas; nil when there is none.
+func parseStateOverride(raw *json.RawMessage) (exec.StateOverride, error) {
+	if !given(raw) {
+		return nil, nil
+	}
+	var o exec.StateOverride
+	if err := json.Unmarshal(*raw, &o); err != nil {
+		return nil, invalidParamsError{fmt.Errorf("invalid state override: %w", err)}
+	}
+	if err := o.Validate(); err != nil {
+		return nil, invalidParamsError{err}
+	}
+	return o, nil
+}
+
+func noBlockOverrides(raw *json.RawMessage) error {
+	if given(raw) && string(*raw) != "{}" {
+		return errors.New("block overrides are not supported by the lite node")
 	}
 	return nil
 }
@@ -387,10 +408,11 @@ func (api *EthAPI) Call(ctx context.Context, args TransactionArgs, bnh *rpc.Bloc
 
 // call executes eth_call on verified state.
 func (api *EthAPI) call(ctx context.Context, args TransactionArgs, bnh *rpc.BlockNumberOrHash, overrides *json.RawMessage, blockOverrides *json.RawMessage) (hexutil.Bytes, error) {
-	if err := noOverrides(overrides); err != nil {
+	so, err := parseStateOverride(overrides)
+	if err != nil {
 		return nil, err
 	}
-	if err := noOverrides(blockOverrides); err != nil {
+	if err := noBlockOverrides(blockOverrides); err != nil {
 		return nil, err
 	}
 	sel := latest()
@@ -408,7 +430,7 @@ func (api *EthAPI) call(ctx context.Context, args TransactionArgs, bnh *rpc.Bloc
 	if err != nil {
 		return nil, err
 	}
-	res, err := api.b.Exec.Call(ctx, h, msg)
+	res, err := api.b.Exec.Call(ctx, h, msg, so)
 	if err != nil {
 		return nil, api.stateErr(h, err)
 	}
@@ -420,7 +442,8 @@ func (api *EthAPI) call(ctx context.Context, args TransactionArgs, bnh *rpc.Bloc
 
 // EstimateGas implements eth_estimateGas.
 func (api *EthAPI) EstimateGas(ctx context.Context, args TransactionArgs, bnh *rpc.BlockNumberOrHash, overrides *json.RawMessage) (hexutil.Uint64, error) {
-	if err := noOverrides(overrides); err != nil {
+	so, err := parseStateOverride(overrides)
+	if err != nil {
 		return 0, err
 	}
 	sel := latest()
@@ -438,7 +461,7 @@ func (api *EthAPI) EstimateGas(ctx context.Context, args TransactionArgs, bnh *r
 	if err != nil {
 		return 0, err
 	}
-	gas, revert, err := api.b.Exec.EstimateGas(ctx, h, msg, api.b.GasCap)
+	gas, revert, err := api.b.Exec.EstimateGas(ctx, h, msg, api.b.GasCap, so)
 	if err != nil {
 		if len(revert) > 0 {
 			return 0, newRevertError(revert)

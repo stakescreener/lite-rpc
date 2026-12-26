@@ -399,7 +399,7 @@ func TestCallFailures(t *testing.T) {
 		ch.AddHeader(head)
 		msg := callMsg(tc.Sender, tc.Store, nil)
 		msg.GasLimit = 1000
-		res, err := ex.Call(context.Background(), head, msg)
+		res, err := ex.Call(context.Background(), head, msg, nil)
 		if res != nil || !errors.Is(err, core.ErrIntrinsicGas) {
 			t.Fatalf("call = %v, %v; want %v", res, err, core.ErrIntrinsicGas)
 		}
@@ -411,7 +411,7 @@ func TestCallFailures(t *testing.T) {
 	t.Run("corrupted proofs", func(t *testing.T) {
 		ex, ch := newExecutor(t, tc.Config, &testutil.Backend{C: tc, Corrupt: true})
 		ch.AddHeader(head)
-		res, err := ex.Call(context.Background(), head, callMsg(tc.Sender, tc.Store, nil))
+		res, err := ex.Call(context.Background(), head, callMsg(tc.Sender, tc.Store, nil), nil)
 		if res != nil || err == nil {
 			t.Fatalf("call on corrupted proofs = %v, %v; want an error", res, err)
 		}
@@ -421,7 +421,7 @@ func TestCallFailures(t *testing.T) {
 		kv := memorydb.New()
 		ex, _ := newExecutorKV(t, tc.Config, &testutil.Backend{C: tc}, kv)
 		bad := headerWithRoot(head, undecodableRoot(kv))
-		res, err := ex.Call(context.Background(), bad, callMsg(tc.Sender, tc.Store, nil))
+		res, err := ex.Call(context.Background(), bad, callMsg(tc.Sender, tc.Store, nil), nil)
 		want := stateErr(t, tc.Sender, bad.Root)
 		if res != nil || err == nil || err.Error() != want {
 			t.Fatalf("call = %v, %v; want %q", res, err, want)
@@ -432,12 +432,12 @@ func TestCallFailures(t *testing.T) {
 		ex, ch := newExecutor(t, tc.Config, &testutil.Backend{C: tc})
 		ch.AddHeader(head)
 		msg := callMsg(tc.Sender, tc.Store, common.BigToHash(big.NewInt(1)).Bytes())
-		if _, err := ex.Call(context.Background(), head, msg); err != nil {
+		if _, err := ex.Call(context.Background(), head, msg, nil); err != nil {
 			t.Fatal(err)
 		}
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		res, err := ex.Call(ctx, head, msg)
+		res, err := ex.Call(ctx, head, msg, nil)
 		if res != nil || !errors.Is(err, context.Canceled) {
 			t.Fatalf("call = %v, %v; want %v", res, err, context.Canceled)
 		}
@@ -455,7 +455,7 @@ func TestCallFailures(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 		defer cancel()
 		start := time.Now()
-		res, err := ex.Call(ctx, head, msg)
+		res, err := ex.Call(ctx, head, msg, nil)
 		if res != nil || !errors.Is(err, context.DeadlineExceeded) {
 			t.Fatalf("call = %v, %v; want %v", res, err, context.DeadlineExceeded)
 		}
@@ -471,7 +471,7 @@ func TestEstimateGasUndecodableState(t *testing.T) {
 	kv := memorydb.New()
 	ex, _ := newExecutorKV(t, tc.Config, &testutil.Backend{C: tc}, kv)
 	bad := headerWithRoot(tc.Blocks[0].Header(), undecodableRoot(kv))
-	gas, rev, err := ex.EstimateGas(context.Background(), bad, callMsg(tc.Sender, tc.Store, nil), 30_000_000)
+	gas, rev, err := ex.EstimateGas(context.Background(), bad, callMsg(tc.Sender, tc.Store, nil), 30_000_000, nil)
 	want := stateErr(t, tc.Store, bad.Root)
 	if gas != 0 || rev != nil || err == nil || err.Error() != want {
 		t.Fatalf("estimate = %d, %x, %v; want 0, nil, %q", gas, rev, err, want)
