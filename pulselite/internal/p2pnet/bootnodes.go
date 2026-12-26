@@ -34,14 +34,26 @@ var ExtraBootnodes = []string{
 }
 
 // StatePeers are dialled directly on start while fewer than minGoodPeers peers
-// are remembered. Peers that answer state requests are rare: a survey on
-// 26 Dec 2026 found 311 PulseChain nodes, 121 of them candidates for state, and
-// only these three answered with valid proofs (the first one is often full and
-// answers once it has a free slot). A fresh node that relied on discovery alone
-// was ready after 3 minutes in one test and not after 15 in another. Every
-// answer is verified as usual. The list goes stale: refresh it with each release.
+// are remembered. Peers that answer state requests are rare and hard to find: a
+// survey on 26 Dec 2026 found 311 PulseChain nodes through discovery, and only
+// two of them answered with valid proofs at once. A fresh node that relied on
+// discovery alone was ready after 3 minutes in one test and not after 15 in
+// another. Most of this list was remembered by a node that had been in use for
+// longer; each entry answered a new, unknown node with valid proofs on 26 or
+// 27 Dec 2026. Every answer is verified as usual. The list goes stale: refresh
+// it with each release.
 var StatePeers = []string{
-	"enode://3677d1aa51f0b0d941e94d8ba588482f424d3d5bc8ebb9eb3100b209fc09be136b400b5a00f53089f3e4fc765a7e5a9c2d6668680bd04643f0c6629a4d4c9fba@136.243.90.100:30303",
-	"enode://6a2afdb92422ae899c5e0cd1dae384f3e3d8cca6459670417e2284e7227813224f1868ccad69c3b88c352f3c432af59f43d08745fbb974537cbd9a4d6bbea578@208.91.111.238:37496",
+	"enode://b3d62cba6b3b0c01cc701828011393584a537168e9f3ff6b43cdf16c474912d6a0e3770fe87cf87badb2a335191c32671903ab1c143d9dad43ad5439047c8236@65.21.224.221:30303",
+	"enode://2babb98bad058314398874a15b2ac996cebfe1a6025b946ce4eb378001e0a48163b1ab59efcbbfcbc1dbb76da3cf9f14cc2bed5833b650d426024807a69a5afb@65.109.48.230:40302",
+	"enode://a56ee1e6df6ac225a96ba6f213befbe3d7ef761f23e5c8d22cb8b328a8ecc8e3189fa1cbcb5452f4a1b257a1ac1dde0594b649f33b471713422749f9b0ccd563@37.27.96.124:30303",
+	"enode://6b8f1a1ddf44e02b700955e81a23b159d605d0386cea70a4f4a9b46356be90dca7d733cbeb494550089d58b2fa3b711f94cabd3b32130d6f3a99acbc99321c39@144.76.0.169:45454",
 	"enode://b22e213c2cb051aea11821559da10f3b70f1bc0b67b8d0505d562de3dee580fb785378fb98c6191c47df71ba20a0b93bdf15b0661f26c8728d92b6c284ab2dfa@84.32.71.209:30303",
+	"enode://4bff3f81da0c5dbbc6b9ac2d9db79b6aebe98490ff88d58e3431e2f61094d3dfca537ec4829844af59b8dbc3a511dce0b56b6d24e246226c68ce404534f5be6b@63.254.171.40:45454",
+	"enode://19672d253078e6eabd393176478023efd8ec99fb69b18fe2878a89f17caaac6cbf42349daddc02e3f15c05af36ee53ef95c313cf7239b29845860da3d38d5d89@104.243.45.170:58394",
+	"enode://bafd0a201608d91b77dce0041330dfb717e6cfc7fd55d464e2a38b98fa8a9aad1d3bc81a92a1b8f4853f529df819c38da7abbe346a96b334e42cec23da645d99@65.108.75.247:53332",
+	"enode://bd56e7275a420df4bd6b13dfffa5a8b68da8560094490d668757172ac44efffce13b953931d870a21d24d87cc9291404bcb19dafc6af6d31f1035cd0a8f88771@37.27.225.34:57485",
+	"enode://2d03c46133a2095aaf83ab19c207507190da507c79d871c5f12efcdc6aa70eb8717859d49cc3c089028ee513dd25ebdf5e37df8837ee7269c2dabd4aeab39203@64.130.50.166:53829",
+	"enode://6a2afdb92422ae899c5e0cd1dae384f3e3d8cca6459670417e2284e7227813224f1868ccad69c3b88c352f3c432af59f43d08745fbb974537cbd9a4d6bbea578@208.91.111.238:37496",
+	"enode://fac86066fd53085353b0ba98cfd8c13480fbc03d7a6396d5f525a6fd344e3bdb341a02ae480edf2f3a714921706d4f129f7f9b32a3f230d35ffdb0322a89d353@64.130.52.163:30303",
+	"enode://3677d1aa51f0b0d941e94d8ba588482f424d3d5bc8ebb9eb3100b209fc09be136b400b5a00f53089f3e4fc765a7e5a9c2d6668680bd04643f0c6629a4d4c9fba@136.243.90.100:30303",
 }
