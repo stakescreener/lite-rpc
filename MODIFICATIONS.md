@@ -7,6 +7,8 @@ StakeScreener Lite RPC is based on PulseChain Lite RPC v0.9.12 by DevJuyoung
 
 ## 0.9.12-ss.2 (26 Dec 2026)
 
+- README.md: how to get the code, warning for users of the original, tested systems, link to Issues, layout.
+- deploy/dashboard.png: a real screenshot. The one in 0.9.12-ss.1 showed the new design with sample data.
 - Suggested block explorer is FusionScan (https://scan.pulsefusion.io) instead of https://scan.pulsechain.com:
   dashboard.html, setup.sh, setup.ps1, README.md. Only a link and a wallet setting; the node does not contact it.
 

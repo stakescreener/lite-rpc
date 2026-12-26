@@ -15,9 +15,15 @@
 - Name, logo and version number (`0.9.12-ss.2`).
 
 The full list is in [MODIFICATIONS.md](MODIFICATIONS.md). The changes were written with the help of AI (Claude)
-and tested, but not independently audited. Report problems with this version here, not to the original author.
+and tested, but not independently audited. Report problems with this version in
+[Issues](https://github.com/stakescreener/lite-rpc/issues), not to the original author.
 
-The rest of this file is the original README with the name changed; "Lite RPC" below means both versions
+> **Already running the original PulseChain Lite RPC?** This version uses the same Docker project (`pulselite`),
+> containers, ports and image tag (`pulselite:local`). Running its setup **replaces** the original
+> installation; the two do not run side by side. With the default settings they share the data volume,
+> which works because the data format is the same. To go back, run the setup in the original repository again.
+
+The rest of this file is the original README with small corrections; "Lite RPC" below means both versions
 unless noted.
 
 # Disclaimer
@@ -32,8 +38,8 @@ unless noted.
 # Support the original author
 Lite RPC was created by DevJuyoung. The addresses below are his, from the original README.
 
-Please consider supporting development of open-source software and consider donating to this railway privacy address.
-Follow me on [Twitter/X](https://x.com/DevJuyoung)
+Please consider supporting his work with a donation to one of his addresses below.
+Follow DevJuyoung on [Twitter/X](https://x.com/DevJuyoung)
 
 PulseChain/Ethereum Address:
 0xa6da547D2E3673F87CE77165e0163AE45684E244
@@ -43,8 +49,8 @@ Railway:
 
 Skip ahead to the "Quick Start" section for instructions.
 
-Only requirement is that Docker Desktop is installed (Windows/MacOS)
-Untested on MacOS & Linux. Feedback welcome.
+The only requirement is Docker (Docker Desktop on Windows and macOS).
+This version has been run on macOS (Apple Silicon). It has not been tested on Windows and Linux yet. Feedback welcome.
 
 ## Troubleshooting 
 -> If you use setup.cmd or the deploy script and it gets stuck, just close and retry.
@@ -79,6 +85,8 @@ protocols go-pulse nodes use to sync each other:
   but is disabled (see *Experimental validator modes*).
 
 ![StakeScreener Lite RPC dashboard](deploy/dashboard.png)
+
+*Dashboard of version 0.9.12-ss.1 running on a Mac.*
 
 ```
  wallets / dapps ──► pulselite JSON-RPC + dashboard :8545
@@ -128,7 +136,17 @@ not running, the setup scripts try to start it and wait up to 3 minutes;
 if that fails, they stop with "Unable to start Docker. Please start Docker
 Desktop ... and try again."
 
-**2. Run setup.**
+**2. Get the code.**
+
+```bash
+git clone --branch v0.9.12-ss.2 https://github.com/stakescreener/lite-rpc.git
+cd lite-rpc
+```
+
+Or download the ZIP of a version from the
+[tags page](https://github.com/stakescreener/lite-rpc/tags) and unpack it.
+
+**3. Run setup.**
 
 **Windows:** double-click `deploy\setup.cmd` (or run it from a command
 prompt). It starts `scripts\setup.ps1` without tripping PowerShell's
@@ -599,5 +617,5 @@ pulselite/              Go module (imports ../go-pulse via replace; all deps ven
   internal/follow       beacon API follower, header/body/receipt backfill
   internal/upstream     opt-in RPC upstream pool
 deploy/                 docker compose, .env, proxy, scripts
-go-pulse/ prysm-pulse/  upstream clients (unmodified)
+pulsechain-mainnet/     general PulseChain documentation (from the original repository)
 ```
