@@ -1,4 +1,4 @@
-# PulseChain Lite RPC: an official, unmodified PulseChain consensus client
+# StakeScreener Lite RPC (based on PulseChain Lite RPC by DevJuyoung): an official, unmodified PulseChain consensus client
 # (lighthouse-pulse by default, prysm-pulse optional; both checkpoint-synced)
 # + the pulselite proof-based execution layer, which gets all state and
 # history from the PulseChain devp2p network. Start with:

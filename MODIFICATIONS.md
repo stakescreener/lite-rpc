@@ -1,0 +1,23 @@
+# Modifications
+
+StakeScreener Lite RPC is based on PulseChain Lite RPC v0.9.12 by DevJuyoung
+(https://gitlab.com/DevJuyoung/pulsechain-lite-rpc, commit 53fae7a), licensed under the Apache License 2.0
+(see LICENSE.txt). The bundled go-pulse / go-ethereum packages in pulselite/vendor keep their own licenses
+(see the COPYING files there) and are not modified.
+
+## 0.9.12-ss.1 (26 Dec 2026)
+
+State overrides
+- pulselite/internal/exec/override.go (new): state override set (balance, nonce, code, state, stateDiff).
+- pulselite/internal/exec/call.go: eth_call and eth_estimateGas apply the overrides to the call's own StateDB.
+- pulselite/internal/rpcapi/eth.go: overrides are decoded and validated instead of refused. Block overrides and
+  movePrecompileToAddress are still refused with a clear error.
+- Tests: override_test.go (new), call_test.go, edge_test.go, exec_test.go.
+
+Name and logo
+- logo.svg (new), version.json, README.md, deploy/dashboard.png.
+- pulselite/internal/status/dashboard.html and its tests: name, logo, icon, link to the original project.
+- deploy/docker-compose.yml, deploy/scripts/setup.sh, deploy/scripts/setup.ps1: name in comments and messages.
+
+Service, volume, image and setting names (pulselite, PULSELITE_*) are unchanged, so existing data and
+configuration keep working.

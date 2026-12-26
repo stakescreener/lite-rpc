@@ -1,5 +1,5 @@
 {
-    "name": "PulseChain Lite RPC",
+    "name": "StakeScreener Lite RPC",
     "system": "pulselite",
-    "version": "0.9.12"
+    "version": "0.9.12-ss.1"
 }

@@ -1,4 +1,4 @@
-# One-command startup of the PulseChain Lite RPC:
+# One-command startup of the StakeScreener Lite RPC:
 #   .\scripts\setup.ps1 [-Lan] [-Proxy] [-Consensus lighthouse|prysm] [-NoWait]
 # Experimental validator modes (blocks not yet validated within the slot):
 #   .\scripts\setup.ps1 -Mode validator|full -ExperimentalValidator [-Validator]
@@ -63,7 +63,7 @@ if ($dataDir -match '^(\.|/|[A-Za-z]:)') {
     }
 }
 
-Write-Host "Starting PulseChain Lite: mode=$Mode consensus=$Consensus profiles=$($profiles -join ',')"
+Write-Host "Starting StakeScreener Lite RPC: mode=$Mode consensus=$Consensus profiles=$($profiles -join ',')"
 docker compose up -d --build
 if ($LASTEXITCODE -ne 0) { Stop-WithMessage "Starting the containers failed (see the messages above). Fix the problem and run setup again." }
 

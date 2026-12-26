@@ -1,13 +1,36 @@
+<img src="logo.svg" alt="StakeScreener Lite RPC logo" width="110">
+
+# StakeScreener Lite RPC
+
+> **Unofficial, modified version** of [PulseChain Lite RPC](https://gitlab.com/DevJuyoung/pulsechain-lite-rpc)
+> by [DevJuyoung](https://x.com/DevJuyoung), based on v0.9.12 (commit `53fae7a`). All credit for Lite RPC
+> goes to the original author, who has not reviewed or endorsed these changes. If you do not need them, use the original.
+
+**What is different**
+
+- `eth_call` and `eth_estimateGas` accept **state overrides**, so wallets that simulate a transaction before
+  you sign can do it through your own node. Overrides are applied locally on top of verified state and are
+  discarded after the call. No upstream RPC is needed.
+- Name, logo and version number (`0.9.12-ss.1`).
+
+The full list is in [MODIFICATIONS.md](MODIFICATIONS.md). The changes were written with the help of AI (Claude)
+and tested, but not independently audited. Report problems with this version here, not to the original author.
+
+The rest of this file is the original README with the name changed; "Lite RPC" below means both versions
+unless noted.
+
 # Disclaimer
 
-> **Beta software.** PulseChain Lite RPC has been tested extensively, with
+> **Beta software.** Lite RPC has been tested extensively, with
 > automated tests, side-by-side comparisons against a full node, and
 > multi-hour runs, but it hasn't been independently security-audited. It is
 > provided "as is", without warranty of any kind. By running it, you accept
 > full responsibility for its use and for any transactions you send through
 > it; the authors aren't liable for any loss or damage.
 
-# Support Open Source Software
+# Support the original author
+Lite RPC was created by DevJuyoung. The addresses below are his, from the original README.
+
 Please consider supporting development of open-source software and consider donating to this railway privacy address.
 Follow me on [Twitter/X](https://x.com/DevJuyoung)
 
@@ -31,7 +54,7 @@ Untested on MacOS & Linux. Feedback welcome.
 
 Note: Can take up to a minute or so to come online depending on your connection.
 
-# PulseChain Lite RPC
+# About Lite RPC
 
 Your own PulseChain JSON-RPC endpoint in a few GB of disk, **without a full
 node and without any third-party RPC provider**. Point MetaMask (or any
@@ -54,7 +77,7 @@ protocols go-pulse nodes use to sync each other:
   chain optimistically; block execution for validators exists in the code
   but is disabled (see *Experimental validator modes*).
 
-![PulseChain Lite RPC dashboard](deploy/dashboard.png)
+![StakeScreener Lite RPC dashboard](deploy/dashboard.png)
 
 ```
  wallets / dapps ──► pulselite JSON-RPC + dashboard :8545
@@ -70,7 +93,7 @@ protocols go-pulse nodes use to sync each other:
 
 ## At a glance
 
-PulseChain Lite RPC is a **personal, private RPC** for people who want to
+Lite RPC is a **personal, private RPC** for people who want to
 check balances and send transactions through their own node, without the
 hundreds of GB a full node needs and without trusting a public RPC provider.
 It doesn't store the chain's state. It fetches just the pieces each request

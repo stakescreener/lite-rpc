@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PulseChain Lite RPC</title>
+<title>StakeScreener Lite RPC</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIiByb2xlPSJpbWciIGFyaWEtbGFiZWw9IlN0YWtlU2NyZWVuZXIgTGl0ZSBSUEMiPjx0aXRsZT5TdGFrZVNjcmVlbmVyIExpdGUgUlBDPC90aXRsZT48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwLjIiIHkxPSIwLjIiIHgyPSIwLjgiIHkyPSIwLjgiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzRmODZmZiIvPjxzdG9wIG9mZnNldD0iMC41IiBzdG9wLWNvbG9yPSIjNjQyMGQ2Ii8+PHN0b3Agb2Zmc2V0PSIxIiBzdG9wLWNvbG9yPSIjYzQxZWYyIi8+PC9saW5lYXJHcmFkaWVudD48bGluZWFyR3JhZGllbnQgaWQ9InIiIGdyYWRpZW50VW5pdHM9InVzZXJTcGFjZU9uVXNlIiB4MT0iMTgiIHkxPSIxOCIgeDI9IjgyIiB5Mj0iODIiPjxzdG9wIG9mZnNldD0iMCIgc3RvcC1jb2xvcj0iIzIyZDNlZSIvPjxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iI2Q5NDZlZiIvPjwvbGluZWFyR3JhZGllbnQ+PGNsaXBQYXRoIGlkPSJrIj48cGF0aCBkPSJNNTAsMjEgNzksNTAgNTAsNzkgMjEsNTBaIi8+PC9jbGlwUGF0aD48L2RlZnM+PHJlY3Qgd2lkdGg9IjEwMCIgaGVpZ2h0PSIxMDAiIHJ4PSIyMCIgZmlsbD0iIzA2MDUwYSIvPjxwYXRoIGQ9Ik04Ny4yLDYwLjBBMzguNSwzOC41IDAgMCAxIDYwLjAsODcuMk00MC4wLDg3LjJBMzguNSwzOC41IDAgMCAxIDEyLjgsNjAuME0xMi44LDQwLjBBMzguNSwzOC41IDAgMCAxIDQwLjAsMTIuOE02MC4wLDEyLjhBMzguNSwzOC41IDAgMCAxIDg3LjIsNDAuMCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI3IpIiBzdHJva2Utd2lkdGg9IjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgb3BhY2l0eT0iLjc1Ii8+PHBhdGggZD0iTTUwLDIxIDc5LDUwIDUwLDc5IDIxLDUwWiIgZmlsbD0idXJsKCNnKSIvPjxnIGNsaXAtcGF0aD0idXJsKCNrKSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjMDYwNTBhIj48cGF0aCBkPSJNNTAsMThWODIiIHN0cm9rZS13aWR0aD0iNCIvPjxwYXRoIGQ9Ik0xNSw1MS4zSDM0LjhMNDAuMSwzOC44IDQ4LDY1LjIgNTQuNiw0Mi43IDU4LjYsNTEuM0g4NSIgc3Ryb2tlLXdpZHRoPSI0LjgiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPjwvZz48Y2lyY2xlIGN4PSIxMS41IiBjeT0iNTAiIHI9IjYiIGZpbGw9IiMyMmQzZWUiLz48Y2lyY2xlIGN4PSI1MCIgY3k9IjExLjUiIHI9IjYiIGZpbGw9IiMyMmQzZWUiLz48Y2lyY2xlIGN4PSI4OC41IiBjeT0iNTAiIHI9IjYiIGZpbGw9IiNkOTQ2ZWYiLz48Y2lyY2xlIGN4PSI1MCIgY3k9Ijg4LjUiIHI9IjYiIGZpbGw9IiNkOTQ2ZWYiLz48L3N2Zz4=">
 <style>
   :root {
     --bg: #07060d;
@@ -38,10 +39,10 @@
   header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 26px; flex-wrap: wrap; }
   .brand { display: flex; align-items: center; gap: 14px; }
   .logo {
-    width: 44px; height: 44px; border-radius: 14px; background: var(--grad);
-    display: grid; place-items: center; box-shadow: 0 0 30px rgba(255, 47, 168, 0.35);
+    flex: none; width: 52px; height: 52px; border-radius: 11px; overflow: hidden;
+    box-shadow: 0 0 30px rgba(139, 61, 255, 0.35);
   }
-  .logo svg { width: 26px; height: 26px; }
+  .logo svg { display: block; width: 100%; height: 100%; }
   h1 { font-size: 20px; margin: 0; letter-spacing: 0.2px; }
   h1 span { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .sub { color: var(--muted); font-size: 13px; }
@@ -159,12 +160,10 @@
   <header>
     <div class="brand">
       <div class="logo">
-        <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="2 12 6 12 9 4 15 20 18 12 22 12"></polyline>
-        </svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="StakeScreener Lite RPC"><title>StakeScreener Lite RPC</title><defs><linearGradient id="ssg" x1="0.2" y1="0.2" x2="0.8" y2="0.8"><stop offset="0" stop-color="#4f86ff"/><stop offset="0.5" stop-color="#6420d6"/><stop offset="1" stop-color="#c41ef2"/></linearGradient><linearGradient id="ssr" gradientUnits="userSpaceOnUse" x1="18" y1="18" x2="82" y2="82"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#d946ef"/></linearGradient><clipPath id="ssk"><path d="M50,21 79,50 50,79 21,50Z"/></clipPath></defs><rect width="100" height="100" rx="20" fill="#06050a"/><path d="M87.2,60.0A38.5,38.5 0 0 1 60.0,87.2M40.0,87.2A38.5,38.5 0 0 1 12.8,60.0M12.8,40.0A38.5,38.5 0 0 1 40.0,12.8M60.0,12.8A38.5,38.5 0 0 1 87.2,40.0" fill="none" stroke="url(#ssr)" stroke-width="3" stroke-linecap="round" opacity=".75"/><path d="M50,21 79,50 50,79 21,50Z" fill="url(#ssg)"/><g clip-path="url(#ssk)" fill="none" stroke="#06050a"><path d="M50,18V82" stroke-width="4"/><path d="M15,51.3H34.8L40.1,38.8 48,65.2 54.6,42.7 58.6,51.3H85" stroke-width="4.8" stroke-linejoin="round" stroke-linecap="round"/></g><circle cx="11.5" cy="50" r="6" fill="#22d3ee"/><circle cx="50" cy="11.5" r="6" fill="#22d3ee"/><circle cx="88.5" cy="50" r="6" fill="#d946ef"/><circle cx="50" cy="88.5" r="6" fill="#d946ef"/></svg>
       </div>
       <div>
-        <h1>PulseChain <span>Lite RPC</span></h1>
+        <h1>StakeScreener <span>Lite RPC</span></h1>
         <div class="sub" id="sourceSub">Verified state from PulseChain peers &middot; no full node, no third-party RPC</div>
       </div>
     </div>
@@ -249,6 +248,7 @@
     <a href="/api/status" target="_blank">/api/status</a>
     <a href="/ready" target="_blank">/ready</a>
     <span>Updates every 3 s</span>
+    <span>Unofficial build, based on <a href="https://gitlab.com/DevJuyoung/pulsechain-lite-rpc" target="_blank" rel="noopener">PulseChain Lite RPC</a> by DevJuyoung</span>
   </footer>
 </div>
 

@@ -368,7 +368,7 @@ func TestServeReadyAndStatus(t *testing.T) {
 		rec.Header().Get("Cache-Control") != "no-cache" {
 		t.Fatalf("/dashboard headers = %v", rec.Header())
 	}
-	if rec := get(http.MethodGet, "/dashboard"); !strings.Contains(rec.Body.String(), "<title>PulseChain Lite RPC</title>") {
+	if rec := get(http.MethodGet, "/dashboard"); !strings.Contains(rec.Body.String(), "<title>StakeScreener Lite RPC</title>") {
 		t.Fatal("/dashboard did not serve the page")
 	}
 	if rec := get(http.MethodGet, "/other"); rec.Body.String() != "rpc" {

@@ -92,7 +92,7 @@ func TestWrapRouting(t *testing.T) {
 		h.ServeHTTP(rec, req)
 		return rec.Body.String()
 	}
-	if got := do("GET", "/", "text/html,application/xhtml+xml"); !strings.Contains(got, "<title>PulseChain Lite RPC</title>") {
+	if got := do("GET", "/", "text/html,application/xhtml+xml"); !strings.Contains(got, "<title>StakeScreener Lite RPC</title>") {
 		t.Fatal("browser GET / should serve the dashboard")
 	}
 	if got := do("GET", "/", ""); got != "rpc" {

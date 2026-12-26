@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-command startup of the PulseChain Lite RPC:
+# One-command startup of the StakeScreener Lite RPC:
 #   ./scripts/setup.sh [--lan] [--proxy] [lighthouse|prysm] [--no-wait]
 # Experimental validator modes (blocks not yet validated within the slot):
 #   ./scripts/setup.sh validator|full --experimental-validator [--validator]
@@ -78,7 +78,7 @@ case "$DATA_DIR" in
     fi ;;
 esac
 
-echo "Starting PulseChain Lite: mode=${MODE} consensus=${CL} profiles=${PROFILES}"
+echo "Starting StakeScreener Lite RPC: mode=${MODE} consensus=${CL} profiles=${PROFILES}"
 docker compose up -d --build ||
   docker_fail "Starting the containers failed (see the messages above). Fix the problem and run setup again."
 
