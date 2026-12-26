@@ -5,6 +5,11 @@ StakeScreener Lite RPC is based on PulseChain Lite RPC v0.9.12 by DevJuyoung
 (see LICENSE.txt). The bundled go-pulse / go-ethereum packages in pulselite/vendor keep their own licenses
 (see the COPYING files there) and are not modified.
 
+## 0.9.12-ss.2 (26 Dec 2026)
+
+- Suggested block explorer is FusionScan (https://scan.pulsefusion.io) instead of https://scan.pulsechain.com:
+  dashboard.html, setup.sh, setup.ps1, README.md. Only a link and a wallet setting; the node does not contact it.
+
 ## 0.9.12-ss.1 (26 Dec 2026)
 
 State overrides

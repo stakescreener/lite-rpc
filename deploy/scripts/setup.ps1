@@ -87,7 +87,7 @@ while ((Get-Date) -lt $deadline) {
     if ($s -and $s.ready) {
         Write-Host ""
         Write-Host "READY: serving verified state and accepting transactions." -ForegroundColor Green
-        Write-Host "Wallet settings: RPC URL $url | Chain ID 369 | Symbol PLS | Explorer https://scan.pulsechain.com"
+        Write-Host "Wallet settings: RPC URL $url | Chain ID 369 | Symbol PLS | Explorer https://scan.pulsefusion.io"
         exit 0
     }
     $msg = if ($s) { $s.summary } else { "starting containers..." }

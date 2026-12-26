@@ -97,7 +97,7 @@ while [ "$(date +%s)" -lt "$END" ]; do
   if echo "$BODY" | grep -q '"ready":true'; then
     echo
     echo "READY: serving verified state and accepting transactions."
-    echo "Wallet settings: RPC URL $URL | Chain ID 369 | Symbol PLS | Explorer https://scan.pulsechain.com"
+    echo "Wallet settings: RPC URL $URL | Chain ID 369 | Symbol PLS | Explorer https://scan.pulsefusion.io"
     exit 0
   fi
   MSG=$(echo "$BODY" | sed -n 's/.*"summary":"\([^"]*\)".*/\1/p')

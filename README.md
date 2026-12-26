@@ -11,7 +11,8 @@
 - `eth_call` and `eth_estimateGas` accept **state overrides**, so wallets that simulate a transaction before
   you sign can do it through your own node. Overrides are applied locally on top of verified state and are
   discarded after the call. No upstream RPC is needed.
-- Name, logo and version number (`0.9.12-ss.1`).
+- FusionScan (`scan.pulsefusion.io`) is the suggested block explorer.
+- Name, logo and version number (`0.9.12-ss.2`).
 
 The full list is in [MODIFICATIONS.md](MODIFICATIONS.md). The changes were written with the help of AI (Claude)
 and tested, but not independently audited. Report problems with this version here, not to the original author.
@@ -157,7 +158,7 @@ Dashboard + RPC: http://127.0.0.1:8545  (open it in a browser)
 Waiting for the node to become ready ...
   [21:31:01] Starting: waiting for the consensus client.
 READY: serving verified state and accepting transactions.
-Wallet settings: RPC URL http://127.0.0.1:8545 | Chain ID 369 | Symbol PLS | Explorer https://scan.pulsechain.com
+Wallet settings: RPC URL http://127.0.0.1:8545 | Chain ID 369 | Symbol PLS | Explorer https://scan.pulsefusion.io
 ```
 
 Options: `-Lan` / `--lan` (reachable from phones and other PCs on your
@@ -294,7 +295,7 @@ or add the network manually:
 | RPC URL | `http://127.0.0.1:8545` |
 | Chain ID | `369` |
 | Currency symbol | `PLS` |
-| Block explorer | `https://scan.pulsechain.com` |
+| Block explorer | `https://scan.pulsefusion.io` (FusionScan; official: `https://scan.pulsechain.com`) |
 
 Then select that network. Dapps that use your wallet's connection (the usual
 "Connect wallet" flow: swaps, staking, token pages) automatically read
