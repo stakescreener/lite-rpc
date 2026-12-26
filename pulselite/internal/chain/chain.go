@@ -408,6 +408,18 @@ type ReorgResult struct {
 // compaction) must not block readers such as RPC handlers.
 func (c *Chain) SetHead(hash common.Hash) (ReorgResult, error) {
 	c.mu.Lock()
+	return c.setHeadUnlock(hash)
+}
+
+// Relink links headers added below the canonical chain to it. The head stays
+// what it is at this moment, even if it moved while they were downloaded.
+func (c *Chain) Relink() {
+	c.mu.Lock()
+	c.setHeadUnlock(c.head)
+}
+
+// setHeadUnlock is SetHead with c.mu held; it releases c.mu.
+func (c *Chain) setHeadUnlock(hash common.Hash) (ReorgResult, error) {
 	h := c.headers[hash]
 	if h == nil {
 		c.mu.Unlock()

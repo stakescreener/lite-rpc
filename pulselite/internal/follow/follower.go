@@ -71,7 +71,9 @@ func (f *Follower) tick(ctx context.Context) {
 			}
 			if f.Chain.Head() == nil {
 				if err := f.adopt(cctx, ref.BlockHash); err == nil {
-					f.Chain.SetHead(ref.BlockHash)
+					if f.Chain.Head() == nil { // the consensus client may have set a newer one meanwhile
+						f.Chain.SetHead(ref.BlockHash)
+					}
 					log.Info("Bootstrapped head from beacon node", "number", ref.BlockNumber, "hash", ref.BlockHash)
 				} else {
 					log.Warn("Cannot bootstrap head", "err", err)
@@ -143,14 +145,14 @@ func (f *Follower) backfillHeaders(ctx context.Context) error {
 			if err := f.adopt(ctx, child.ParentHash); err != nil {
 				return err
 			}
-			f.Chain.SetHead(head.Hash())
+			f.Chain.Relink()
 			continue
 		}
 		metrics.HeaderOK.Add(uint64(len(hs)))
 		for _, h := range hs {
 			f.Chain.AddHeader(h)
 		}
-		f.Chain.SetHead(head.Hash())
+		f.Chain.Relink()
 	}
 	return nil
 }

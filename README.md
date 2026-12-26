@@ -212,6 +212,12 @@ connects out.
   take a minute or two), then run setup again. "Docker is not installed"
   means the `docker` command wasn't found: install Docker Desktop and
   reopen your terminal.
+* **Docker Desktop on Windows** needs the Windows feature *Virtual Machine
+  Platform*, WSL 2 and virtualization enabled in the BIOS/UEFI. Restart Windows
+  after turning the feature on. With 8 GB of RAM it works, but close other large
+  programs: Docker's virtual machine used about 3 GB in our test.
+* **The clock must be right.** On a dual-boot computer Windows and Linux can
+  differ by whole hours; synchronise the time before you start the node.
 * **"running scripts is disabled on this system"** (PowerShell): use
   `setup.cmd`, or run
   `powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1`.

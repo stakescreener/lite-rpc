@@ -317,6 +317,39 @@ func TestBackfillHeaders(t *testing.T) {
 	}
 }
 
+// advancing makes the consensus client's next head arrive during a backfill.
+type advancing struct {
+	*fakeHistory
+	advance func()
+}
+
+func (a advancing) HeadersDescending(ctx context.Context, from, count uint64) ([]*types.Header, error) {
+	a.advance()
+	return a.fakeHistory.HeadersDescending(ctx, from, count)
+}
+
+// A backfill never moves the head back to where it was when it started.
+func TestBackfillKeepsNewerHead(t *testing.T) {
+	f, tc, hist, _ := newFollower(t, 10)
+	setHead := func(b *types.Block) {
+		f.Chain.AddHeader(b.Header())
+		if _, err := f.Chain.SetHead(b.Hash()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setHead(tc.Blocks[7])
+	f.History = advancing{hist, func() { setHead(tc.Blocks[8]); setHead(tc.Blocks[9]) }}
+	if err := f.backfillHeaders(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.Chain.Head().Number.Uint64(); n != 10 {
+		t.Fatalf("head moved back to %d, want 10", n)
+	}
+	if low := f.Chain.LowestCanonical(); low != 0 {
+		t.Fatalf("lowest canonical = %d, want 0", low)
+	}
+}
+
 func TestBackfillHeadersAdoptsParentWhenBatchDoesNotLink(t *testing.T) {
 	f, tc, hist, _ := newFollower(t, 6)
 	head := tc.Blocks[5].Header()
