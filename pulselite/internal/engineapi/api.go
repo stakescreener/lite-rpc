@@ -265,6 +265,13 @@ const catchUpLag = 3
 // the head back to (two epochs: deeper blocks are finalized).
 var maxHeadRewind uint64 = 64
 
+// maxHeadRewindRPC is the same limit in rpc mode. A consensus client that
+// restarts from its checkpoint is often less than two epochs behind the stored
+// head, and following it back would serve old state until it catches up. An
+// orphaned tip is a block or two deep; a real deeper reorg replaces the head as
+// soon as its first new block, which is not a canonical ancestor, arrives.
+const maxHeadRewindRPC = 8
+
 // startExec queues (or joins) validation of block. A single worker runs
 // validations one at a time so consecutive blocks reuse the warm post-state
 // of their parent instead of competing for upstream bandwidth.
@@ -419,7 +426,11 @@ func (api *API) forkchoiceUpdated(fc engine.ForkchoiceStateV1, attrs *engine.Pay
 	if head == nil {
 		return engine.STATUS_SYNCING, nil
 	}
-	if cur := api.chain.Head(); cur != nil && head.Number.Uint64()+maxHeadRewind < cur.Number.Uint64() && api.chain.IsCanonical(fc.HeadBlockHash) {
+	maxRewind := maxHeadRewind
+	if !api.mode.Executes() {
+		maxRewind = maxHeadRewindRPC
+	}
+	if cur := api.chain.Head(); cur != nil && head.Number.Uint64()+maxRewind < cur.Number.Uint64() && api.chain.IsCanonical(fc.HeadBlockHash) {
 		// The consensus client restarted from an older (finalized) checkpoint
 		// and is catching up through blocks we already have. Reorgs never go
 		// this deep, so keep serving the newer head instead of rewinding.

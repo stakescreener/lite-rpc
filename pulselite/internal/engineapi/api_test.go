@@ -147,26 +147,44 @@ func TestBuildPayloadAndReimport(t *testing.T) {
 
 func TestConsensusRestartDoesNotRewindHead(t *testing.T) {
 	defer func(old uint64) { maxHeadRewind = old }(maxHeadRewind)
-	maxHeadRewind = 2
-	tc := testutil.NewChain(6)
+	maxHeadRewind = 10
+	for mode, limit := range map[config.Mode]uint64{config.ModeRPC: maxHeadRewindRPC, config.ModeFull: maxHeadRewind} {
+		tc := testutil.NewChain(14)
+		api, ch := newAPI(t, tc, mode)
+		for _, b := range tc.Blocks {
+			api.NewPayloadV2(payload(b))
+		}
+		tip := tc.Blocks[13]
+		api.ForkchoiceUpdatedV2(fcu(tip.Hash(), common.Hash{}, common.Hash{}), nil)
+
+		// Restarted consensus client points at an old checkpoint block.
+		old := tc.Blocks[13-limit-1]
+		resp, _ := api.ForkchoiceUpdatedV2(fcu(old.Hash(), common.Hash{}, common.Hash{}), nil)
+		if resp.PayloadStatus.Status != engine.SYNCING {
+			t.Fatalf("%s: deep rewind answered %s, want SYNCING", mode, resp.PayloadStatus.Status)
+		}
+		if ch.Head().Hash() != tip.Hash() {
+			t.Fatalf("%s: head rewound to #%d", mode, ch.Head().Number)
+		}
+		// A shallow move back (within the limit, e.g. an orphaned tip) still applies.
+		shallow := tc.Blocks[13-limit]
+		api.ForkchoiceUpdatedV2(fcu(shallow.Hash(), common.Hash{}, common.Hash{}), nil)
+		if ch.Head().Hash() != shallow.Hash() {
+			t.Fatalf("%s: shallow rewind ignored: head #%d", mode, ch.Head().Number)
+		}
+	}
+	// A deep reorg to another branch is never held back.
+	tc := testutil.NewChain(14)
 	api, ch := newAPI(t, tc, config.ModeRPC)
 	for _, b := range tc.Blocks {
 		api.NewPayloadV2(payload(b))
 	}
-	api.ForkchoiceUpdatedV2(fcu(tc.Blocks[5].Hash(), common.Hash{}, common.Hash{}), nil)
-
-	// Restarted consensus client points at an old checkpoint block (3 behind).
-	resp, _ := api.ForkchoiceUpdatedV2(fcu(tc.Blocks[2].Hash(), common.Hash{}, common.Hash{}), nil)
-	if resp.PayloadStatus.Status != engine.SYNCING {
-		t.Fatalf("deep rewind answered %s, want SYNCING", resp.PayloadStatus.Status)
-	}
-	if ch.Head().Hash() != tc.Blocks[5].Hash() {
-		t.Fatalf("head rewound to #%d", ch.Head().Number)
-	}
-	// A shallow move back (within the limit, e.g. an orphaned tip) still applies.
-	api.ForkchoiceUpdatedV2(fcu(tc.Blocks[4].Hash(), common.Hash{}, common.Hash{}), nil)
-	if ch.Head().Hash() != tc.Blocks[4].Hash() {
-		t.Fatalf("shallow rewind ignored: head #%d", ch.Head().Number)
+	api.ForkchoiceUpdatedV2(fcu(tc.Blocks[13].Hash(), common.Hash{}, common.Hash{}), nil)
+	fork := tc.Fork(tc.Blocks[1], 1, 1)[0]
+	api.NewPayloadV2(payload(fork))
+	api.ForkchoiceUpdatedV2(fcu(fork.Hash(), common.Hash{}, common.Hash{}), nil)
+	if ch.Head().Hash() != fork.Hash() {
+		t.Fatalf("deep reorg ignored: head #%d", ch.Head().Number)
 	}
 }
 
