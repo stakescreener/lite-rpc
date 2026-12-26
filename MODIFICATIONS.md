@@ -5,6 +5,13 @@ StakeScreener Lite RPC is based on PulseChain Lite RPC v0.9.12 by DevJuyoung
 (see LICENSE.txt). The bundled go-pulse / go-ethereum packages in pulselite/vendor keep their own licenses
 (see the COPYING files there) and are not modified.
 
+## 0.9.12-ss.3 (26 Dec 2026)
+
+- pulselite/internal/p2pnet/bootnodes.go (new, with test), pulselite/cmd/pulselite/main.go, pulselite/internal/config/config.go:
+  24 more nodes for peer discovery. None of the 10 built-in PulseChain bootnodes answered over UDP, so a fresh
+  installation found no peers. PULSELITE_P2P_BOOTNODES / --p2p.bootnodes still replaces the whole list.
+- deploy/scripts/*.sh are executable, so `./scripts/setup.sh` works as described in the README.
+
 ## 0.9.12-ss.2 (26 Dec 2026)
 
 - README.md: how to get the code, warning for users of the original, tested systems, link to Issues, layout.

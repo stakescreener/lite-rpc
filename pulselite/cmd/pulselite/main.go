@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -227,7 +228,7 @@ func run() error {
 		}
 		bootnodes := cfg.P2PBootnodes
 		if len(bootnodes) == 0 {
-			bootnodes = params.PulseChainBootnodes
+			bootnodes = slices.Concat(params.PulseChainBootnodes, p2pnet.ExtraBootnodes)
 		}
 		genesis := core.DefaultPulseChainGenesisBlock().ToBlock()
 		p2pNode, err = p2pnet.New(p2pnet.Config{
