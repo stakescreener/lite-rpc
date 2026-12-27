@@ -39,8 +39,8 @@ var ExtraBootnodes = []string{
 // two of them answered with valid proofs at once. A fresh node that relied on
 // discovery alone was ready after 3 minutes in one test and not after 15 in
 // another. Most of this list was remembered by a node that had been in use for
-// longer; each entry answered a new, unknown node with valid proofs on 26 or
-// 27 Dec 2026. Every answer is verified as usual. The list goes stale: refresh
+// longer; each entry answered a new, unknown node with valid proofs twice on
+// 27 Dec 2026, ten hours apart. Every answer is verified as usual. The list goes stale: refresh
 // it with each release.
 var StatePeers = []string{
 	"enode://b3d62cba6b3b0c01cc701828011393584a537168e9f3ff6b43cdf16c474912d6a0e3770fe87cf87badb2a335191c32671903ab1c143d9dad43ad5439047c8236@65.21.224.221:30303",
@@ -55,5 +55,4 @@ var StatePeers = []string{
 	"enode://2d03c46133a2095aaf83ab19c207507190da507c79d871c5f12efcdc6aa70eb8717859d49cc3c089028ee513dd25ebdf5e37df8837ee7269c2dabd4aeab39203@64.130.50.166:53829",
 	"enode://6a2afdb92422ae899c5e0cd1dae384f3e3d8cca6459670417e2284e7227813224f1868ccad69c3b88c352f3c432af59f43d08745fbb974537cbd9a4d6bbea578@208.91.111.238:37496",
 	"enode://fac86066fd53085353b0ba98cfd8c13480fbc03d7a6396d5f525a6fd344e3bdb341a02ae480edf2f3a714921706d4f129f7f9b32a3f230d35ffdb0322a89d353@64.130.52.163:30303",
-	"enode://3677d1aa51f0b0d941e94d8ba588482f424d3d5bc8ebb9eb3100b209fc09be136b400b5a00f53089f3e4fc765a7e5a9c2d6668680bd04643f0c6629a4d4c9fba@136.243.90.100:30303",
 }

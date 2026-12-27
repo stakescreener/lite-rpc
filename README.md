@@ -13,7 +13,7 @@
   discarded after the call. No upstream RPC is needed.
 - **Finds peers on a fresh install.** The 10 built-in PulseChain bootnodes did not answer when we tested them
   (26 Dec 2026), which left a new installation without peers. 24 public PulseChain nodes were added for discovery,
-  and 13 that answer state requests are dialled directly until your node has found and remembered its own.
+  and 12 that answer state requests are dialled directly until your node has found and remembered its own.
   These are other people's servers and can disappear. If the dashboard shows no peer that serves state for more
   than 15 minutes, please open an issue.
 - **Runs on older CPUs.** On processors without the ADX instructions, setup builds a portable lighthouse-pulse image
