@@ -216,8 +216,13 @@ connects out.
   Platform*, WSL 2 and virtualization enabled in the BIOS/UEFI. Restart Windows
   after turning the feature on. With 8 GB of RAM it works, but close other large
   programs: Docker's virtual machine used about 3 GB in our test.
-* **The clock must be right.** On a dual-boot computer Windows and Linux can
-  differ by whole hours; synchronise the time before you start the node.
+* **The clock must be right.** With a wrong clock the node never gets ready;
+  the dashboard then says so (it asks `pool.ntp.org` for the time). On a
+  dual-boot computer Windows and Linux can differ by whole hours. Running
+  `sudo timedatectl set-local-rtc 1` once in Linux makes both read the
+  hardware clock the same way (undo with `0`).
+* **Before you shut Windows down**, stop the node with `docker compose stop` in
+  the `deploy` folder if you can. Windows ends Docker abruptly otherwise.
 * **"running scripts is disabled on this system"** (PowerShell): use
   `setup.cmd`, or run
   `powershell -ExecutionPolicy Bypass -File .\scripts\setup.ps1`.

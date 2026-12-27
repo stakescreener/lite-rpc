@@ -34,6 +34,7 @@ import (
 	"github.com/ethereum/go-ethereum/params"
 	"github.com/ethereum/go-ethereum/rpc"
 	"github.com/pulsechainlite/pulselite/internal/chain"
+	"github.com/pulsechainlite/pulselite/internal/clock"
 	"github.com/pulsechainlite/pulselite/internal/config"
 	"github.com/pulsechainlite/pulselite/internal/deposits"
 	"github.com/pulsechainlite/pulselite/internal/disk"
@@ -366,6 +367,8 @@ func run() error {
 	psrv.RegisterName("net", rpcapi.NewNetAPI(chainCfg.ChainID.Uint64(), peers))
 	psrv.RegisterName("web3", rpcapi.Web3API{})
 
+	clk := new(clock.Monitor)
+	go clk.Run(ctx)
 	st := &status.Service{
 		Version: engineapi.Version, Mode: string(cfg.Mode), ChainID: chainCfg.ChainID.Uint64(),
 		Chain: ch, Beacon: follower.Beacon, Exec: ex, Cache: kv, NetworkHead: engAPI.NetworkHead,
@@ -374,6 +377,7 @@ func run() error {
 			p, err := full.GasPrice(ctx)
 			return (*big.Int)(p), err
 		},
+		ClockOffset: clk.Offset,
 		// Written by deploy/consensus/lighthouse-run.sh next to the consensus data.
 		UnsupportedCPU: func() bool {
 			for _, dir := range cfg.DiskWatch {

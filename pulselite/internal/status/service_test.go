@@ -413,6 +413,29 @@ func TestUnsupportedCPU(t *testing.T) {
 	}
 }
 
+// A wrong clock is named as the cause while the consensus client is not synced.
+func TestWrongClock(t *testing.T) {
+	svc, _, _ := service(t, 1, nil, false)
+	off := -time.Hour
+	svc.ClockOffset = func() time.Duration { return off }
+	if s := svc.Snapshot(context.Background()); s.State != "degraded" || !strings.Contains(s.Summary, "clock is 1h0m0s behind") || s.Checks[0].State != CheckFail {
+		t.Fatalf("state %s, summary %q, checks %+v", s.State, s.Summary, s.Checks)
+	}
+	off = 90 * time.Second
+	if s := svc.Snapshot(context.Background()); !strings.Contains(s.Summary, "clock is 1m30s ahead") {
+		t.Fatalf("summary %q", s.Summary)
+	}
+	off = 0
+	if s := svc.Snapshot(context.Background()); s.State != "starting" {
+		t.Fatalf("state %s with the right time, want starting", s.State)
+	}
+	off = -time.Hour
+	svc.pollBeacon(context.Background())
+	if s := svc.Snapshot(context.Background()); s.Checks[0].State != CheckOK {
+		t.Fatalf("consensus check %+v although the client is synced", s.Checks[0])
+	}
+}
+
 func TestGwei(t *testing.T) {
 	if gwei(nil) != 0 || gwei(big.NewInt(1_500_000_000)) != 1.5 {
 		t.Fatalf("gwei = %v, %v", gwei(nil), gwei(big.NewInt(1_500_000_000)))

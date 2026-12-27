@@ -75,6 +75,9 @@ type Service struct {
 	// UnsupportedCPU, when set, reports that the consensus client cannot run
 	// on this computer's processor (it keeps exiting with code 132).
 	UnsupportedCPU func() bool
+	// ClockOffset, when set, returns how far the computer's clock is ahead
+	// (positive) or behind (negative); 0 when it is right or unknown.
+	ClockOffset func() time.Duration
 
 	start   time.Time
 	probing atomic.Bool
@@ -414,7 +417,17 @@ func (s *Service) evaluate(out *Snapshot, now time.Time) {
 	clSynced := c.Reachable && !c.IsSyncing && c.SyncDistance <= 2
 	down := time.Duration(c.DownSec) * time.Second
 	badCPU := !c.Reachable && s.UnsupportedCPU != nil && s.UnsupportedCPU()
+	var clockOff string
+	if s.ClockOffset != nil && !clSynced {
+		if off := s.ClockOffset().Round(time.Second); off < 0 {
+			clockOff = (-off).String() + " behind"
+		} else if off > 0 {
+			clockOff = off.String() + " ahead"
+		}
+	}
 	switch {
+	case clockOff != "":
+		add("consensus", "Consensus client synced", CheckFail, "this computer's clock is "+clockOff+"; the consensus client cannot follow the chain until the time is right")
 	case badCPU:
 		add("consensus", "Consensus client synced", CheckFail, "the consensus client cannot run on this computer's processor (exit code 132); run the setup script again")
 	case !c.Reachable && (inGrace || down < consensusDownFail):
@@ -507,6 +520,8 @@ func (s *Service) evaluate(out *Snapshot, now time.Time) {
 		out.State, out.Summary = "ready", "Ready: proxying requests to your RPC upstreams."
 	case out.Ready:
 		out.State, out.Summary = "ready", "Ready: serving verified state and accepting transactions."
+	case clockOff != "":
+		out.State, out.Summary = "degraded", "Not working: this computer's clock is "+clockOff+". Set the correct time; the node then recovers by itself."
 	case badCPU:
 		out.State, out.Summary = "degraded", "Not working: the consensus client cannot run on this processor. Run the setup script again to prepare the portable version."
 	case labels(CheckFail) != "":
