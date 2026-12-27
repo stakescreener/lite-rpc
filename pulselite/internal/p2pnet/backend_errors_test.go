@@ -428,3 +428,23 @@ func TestTrieNodesBatchRetriesMissingNodes(t *testing.T) {
 		t.Fatalf("got %d nodes, err %v; want none, nil", len(got), err)
 	}
 }
+
+// State that no peer can have any more is not asked for: empty answers would
+// count against good peers.
+func TestTooOldStateIsNotRequested(t *testing.T) {
+	old := true
+	b := &Backend{Node: nil, // a request would panic
+		RootOf: func(verified.BlockRef) (common.Hash, bool) { return common.Hash{1}, true },
+		TooOld: func(verified.BlockRef) bool { return old }}
+	ctx := context.Background()
+	_, err := b.Proofs(ctx, genesisRef, []verified.ProofRequest{{}})
+	wantErr(t, err, errTooOld.Error())
+	_, err = b.TrieNode(ctx, genesisRef, common.Hash{}, nil)
+	wantErr(t, err, errTooOld.Error())
+	_, err = b.TrieNodesBatch(ctx, genesisRef, []verified.NodeRequest{{}})
+	wantErr(t, err, errTooOld.Error())
+	old = false
+	if _, err := b.stateRoot(genesisRef); err != nil {
+		t.Fatal(err)
+	}
+}

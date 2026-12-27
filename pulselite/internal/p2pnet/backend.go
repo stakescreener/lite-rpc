@@ -29,6 +29,10 @@ type Backend struct {
 	Node SnapClient
 	// RootOf maps a block to its (consensus-provided) state root.
 	RootOf func(at verified.BlockRef) (common.Hash, bool)
+	// TooOld, when set, reports that no peer can still have the state of a
+	// block. Such requests fail at once: asking anyway only collects empty
+	// answers, which count against peers that do serve state.
+	TooOld func(at verified.BlockRef) bool
 	// Parallel bounds concurrent snap requests.
 	Parallel int
 }
@@ -50,11 +54,27 @@ func toHex(nodes [][]byte) []hexutil.Bytes {
 	return out
 }
 
-// Proofs implements verified.Backend.
-func (b *Backend) Proofs(ctx context.Context, at verified.BlockRef, reqs []verified.ProofRequest) ([]*proof.AccountResult, error) {
+// errTooOld is returned right after a restart, before the consensus client has
+// delivered a current block.
+var errTooOld = errors.New("still catching up with the chain: the last known block is too old to read its state")
+
+// stateRoot returns the state root to ask peers for.
+func (b *Backend) stateRoot(at verified.BlockRef) (common.Hash, error) {
 	root, ok := b.RootOf(at)
 	if !ok {
-		return nil, fmt.Errorf("unknown state root for block %d", at.Number)
+		return common.Hash{}, fmt.Errorf("unknown state root for block %d", at.Number)
+	}
+	if b.TooOld != nil && b.TooOld(at) {
+		return common.Hash{}, errTooOld
+	}
+	return root, nil
+}
+
+// Proofs implements verified.Backend.
+func (b *Backend) Proofs(ctx context.Context, at verified.BlockRef, reqs []verified.ProofRequest) ([]*proof.AccountResult, error) {
+	root, err := b.stateRoot(at)
+	if err != nil {
+		return nil, err
 	}
 	out := make([]*proof.AccountResult, len(reqs))
 	errs := make([]error, len(reqs))
@@ -228,9 +248,9 @@ func (b *Backend) Codes(ctx context.Context, _ verified.BlockRef, reqs []verifie
 // TrieNode implements verified.PathNodeBackend via snap GetTrieNodes; the
 // caller verifies the node against the hash referenced by its parent.
 func (b *Backend) TrieNode(ctx context.Context, at verified.BlockRef, owner common.Hash, path []byte) ([]byte, error) {
-	root, ok := b.RootOf(at)
-	if !ok {
-		return nil, fmt.Errorf("unknown state root for block %d", at.Number)
+	root, err := b.stateRoot(at)
+	if err != nil {
+		return nil, err
 	}
 	set := snap.TrieNodePathSet{compactPath(path)}
 	if owner != (common.Hash{}) {
@@ -250,9 +270,9 @@ func (b *Backend) TrieNode(ctx context.Context, at verified.BlockRef, owner comm
 // that do not end on a node come back empty. Everything received is returned
 // keyed by its keccak hash.
 func (b *Backend) TrieNodesBatch(ctx context.Context, at verified.BlockRef, reqs []verified.NodeRequest) (map[common.Hash][]byte, error) {
-	root, ok := b.RootOf(at)
-	if !ok {
-		return nil, fmt.Errorf("unknown state root for block %d", at.Number)
+	root, err := b.stateRoot(at)
+	if err != nil {
+		return nil, err
 	}
 	paths := map[common.Hash]map[string]struct{}{}
 	add := func(owner common.Hash, nibbles []byte) {

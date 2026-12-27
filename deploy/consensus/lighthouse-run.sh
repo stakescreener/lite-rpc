@@ -14,7 +14,9 @@
 # outbound peers are saved every 10 s; when lighthouse exits on its own it is
 # restarted here on its existing database (no re-checkpoint) with discovery
 # disabled, dialing those peers. Once fewer than LH_MIN_PEERS remain, it is
-# restarted with discovery on to find new ones.
+# restarted with discovery on to find new ones. A normal start with fewer than
+# LH_MIN_KNOWN saved peers dials them and keeps discovery on, so the node does
+# not depend on two or three addresses.
 set -u
 
 DATADIR=/blockchain/consensus/lighthouse
@@ -26,6 +28,7 @@ FRESH=${LH_FRESH_START:-false}
 BUDGET_MB=${LH_DB_BUDGET_MB:-0}
 CHECK=${LH_CHECK_SECONDS:-300}
 MIN_PEERS=${LH_MIN_PEERS:-3}
+MIN_KNOWN=${LH_MIN_KNOWN:-10}
 
 # api PATH prints the body of GET http://127.0.0.1:3500PATH (the image has no
 # curl or wget).
@@ -69,16 +72,17 @@ peer_count() {
 purge=""
 [ "$FRESH" = true ] && purge="--purge-db"
 discovery=on
-[ -s "$PEERS" ] && discovery=off
+[ -s "$PEERS" ] && [ "$(wc -l < "$PEERS")" -ge "$MIN_KNOWN" ] && discovery=off
 pid=""
 trap '[ -n "$pid" ] && kill -TERM "$pid" 2>/dev/null; [ -n "$pid" ] && wait "$pid"; exit 0' TERM INT
 
 while :; do
   [ -n "$purge" ] && echo "lighthouse-run: starting from a fresh checkpoint sync (--purge-db)"
   disc=""
-  if [ "$discovery" = off ]; then
-    disc="--disable-discovery --libp2p-addresses=$(cut -d' ' -f2 "$PEERS" | paste -sd, -)"
-    echo "lighthouse-run: discovery off, dialing $(wc -l < "$PEERS") known peers"
+  if [ -s "$PEERS" ]; then
+    disc="--libp2p-addresses=$(cut -d' ' -f2 "$PEERS" | paste -sd, -)"
+    [ "$discovery" = off ] && disc="--disable-discovery $disc"
+    echo "lighthouse-run: discovery $discovery, dialing $(wc -l < "$PEERS") known peers"
   fi
   # shellcheck disable=SC2086 # word lists
   lighthouse bn \

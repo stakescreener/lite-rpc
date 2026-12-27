@@ -261,7 +261,7 @@ func run() error {
 				return h.Root, true
 			}
 			return common.Hash{}, false
-		}}
+		}, TooOld: staleStart(ch, time.Now())}
 		history = p2pNode
 		sendTx = func(ctx context.Context, tx *types.Transaction) error {
 			if n := p2pNode.BroadcastTx(tx); n == 0 {
@@ -499,6 +499,28 @@ func run() error {
 		os.Exit(2)
 	}
 	return nil
+}
+
+// Peers keep the state of the newest 128 blocks (about 21 minutes).
+const (
+	staleHeadAge  = 30 * time.Minute
+	staleStartMax = 5 * time.Minute
+)
+
+// staleStart reports, right after a start, whether the head is still the old
+// one loaded from disk, whose state no peer has any more. It ends with the first
+// new head from the consensus client, and after staleStartMax in any case, so a
+// halted chain can still be read.
+func staleStart(ch *chain.Chain, now time.Time) func(verified.BlockRef) bool {
+	loaded := ch.Latest()
+	if loaded == nil || now.Sub(time.Unix(int64(loaded.Time), 0)) < staleHeadAge {
+		return func(verified.BlockRef) bool { return false }
+	}
+	hash := loaded.Hash()
+	return func(verified.BlockRef) bool {
+		h := ch.Latest()
+		return time.Since(now) < staleStartMax && h != nil && h.Hash() == hash
+	}
 }
 
 // stopWithin runs stop, but does not wait for it longer than limit, so one

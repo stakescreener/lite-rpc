@@ -3,12 +3,14 @@ package main
 import (
 	"math/big"
 	"testing"
+	"time"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/eth/protocols/eth"
 	"github.com/ethereum/go-ethereum/params"
 	"github.com/pulsechainlite/pulselite/internal/chain"
+	"github.com/pulsechainlite/pulselite/internal/verified"
 )
 
 // TestServeHeaders answers header requests by hash and by number, in both
@@ -59,5 +61,50 @@ func TestServeHeaders(t *testing.T) {
 	}
 	if got := serveHeaders(ch, &eth.GetBlockHeadersRequest{Origin: byNumber(0), Amount: blocks}); len(got) != 1024 {
 		t.Fatalf("%d headers in one answer, want 1024", len(got))
+	}
+}
+
+// Only an old head loaded from disk counts as stale, until the first new head.
+func TestStaleStart(t *testing.T) {
+	now := time.Now()
+	open := func(age time.Duration) (*chain.Chain, *types.Header) {
+		ch, err := chain.Open("", params.PulseChainConfig, chain.Windows{Headers: 8192, Logs: 1024, Reorg: 128})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { ch.Close() })
+		h := &types.Header{Number: big.NewInt(5), Difficulty: new(big.Int), Time: uint64(now.Add(-age).Unix())}
+		ch.AddHeader(h)
+		if _, err := ch.SetHead(h.Hash()); err != nil {
+			t.Fatal(err)
+		}
+		return ch, h
+	}
+	var at verified.BlockRef
+	ch, h := open(6 * time.Hour)
+	stale := staleStart(ch, now)
+	if !stale(at) {
+		t.Fatal("old head from disk is not stale")
+	}
+	if staleStart(ch, now.Add(-staleStartMax))(at) {
+		t.Fatal("still stale after the limit")
+	}
+	next := &types.Header{Number: big.NewInt(6), ParentHash: h.Hash(), Difficulty: new(big.Int), Time: uint64(now.Unix())}
+	ch.AddHeader(next)
+	ch.SetHead(next.Hash())
+	if stale(at) {
+		t.Fatal("still stale after a new head")
+	}
+	ch, _ = open(time.Minute)
+	if staleStart(ch, now)(at) {
+		t.Fatal("recent head is stale")
+	}
+	empty, err := chain.Open("", params.PulseChainConfig, chain.Windows{Headers: 8192, Logs: 1024, Reorg: 128})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer empty.Close()
+	if staleStart(empty, now)(at) {
+		t.Fatal("first start is stale")
 	}
 }

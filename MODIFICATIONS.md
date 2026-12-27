@@ -12,6 +12,11 @@ StakeScreener Lite RPC is based on PulseChain Lite RPC v0.9.12 by DevJuyoung
 - pulselite/internal/p2pnet/nodefilter.go (new, with a test), node.go: own filter for discovered nodes. enode.AsyncFilter of
   go-pulse can wait forever when it is closed; the node then did not stop and Docker killed it after a minute.
 - pulselite/internal/p2pnet/bootnodes.go: 12 nodes that answer state requests with valid proofs instead of 3.
+- pulselite/internal/p2pnet/backend.go, pulselite/cmd/pulselite/main.go (with tests): after a longer stop, state of the old
+  stored head is not requested from peers. None of them has it any more, and the empty answers counted against good peers.
+- pulselite/internal/status/dashboard.html: warning that the RPC has no password next to the LAN hint.
+- deploy/consensus/lighthouse-run.sh: with fewer than 10 saved consensus peers (LH_MIN_KNOWN) a start keeps discovery on
+  and dials the saved peers as well. Before, one saved peer was enough to switch discovery off.
 - pulselite/cmd/pulselite/main.go (with a test): stopping waits at most 15 s for the p2p part.
 
 ## 0.9.12-ss.5 (26 Dec 2026)

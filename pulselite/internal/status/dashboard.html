@@ -263,7 +263,7 @@
 
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
   $("hostNote").innerHTML = local
-    ? "This address only works on <b>this computer</b>. To use it from a phone or another PC, set <code>RPC_BIND=0.0.0.0</code> in <code>deploy/.env</code> and use this machine's LAN IP."
+    ? "This address only works on <b>this computer</b>. To use it from a phone or another PC, set <code>RPC_BIND=0.0.0.0</code> in <code>deploy/.env</code> and use this machine's LAN IP. The RPC has no password: do this only on a network you trust."
     : "Reachable on your network at this address. Do not expose it to the public internet without a firewall or authentication.";
 
   const fmt = (n) => (n === undefined || n === null) ? "–" : Number(n).toLocaleString();
