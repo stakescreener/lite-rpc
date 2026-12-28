@@ -5,6 +5,27 @@ StakeScreener Lite RPC is based on PulseChain Lite RPC v0.9.12 by DevJuyoung
 (see LICENSE.txt). The bundled go-pulse / go-ethereum packages in pulselite/vendor keep their own licenses
 (see the COPYING files there) and are not modified.
 
+## 0.9.12-ss.8 (28 Dec 2026)
+
+- pulselite/internal/nap (new, with tests), pulselite/cmd/pulselite/main.go, pulselite/internal/config/config.go,
+  pulselite/internal/rpcapi/eth.go, pulselite/internal/status/dashboard.html, deploy/docker-compose.yml, deploy/.env:
+  --sleep-after / SLEEP_AFTER (30m, 0 = never). A small supervisor process keeps the RPC and metrics sockets open and runs the node
+  as its child. The node exits when it has not been used for that long; the next request starts it again and waits for it.
+- deploy/consensus/lighthouse-run.sh: stops the consensus client while the node sleeps. After 15 minutes or more of sleep
+  (LH_STALE_SECONDS), also of the computer itself, it starts from a fresh checkpoint.
+- deploy/consensus/lighthouse-run.sh, deploy/docker-compose.yml, deploy/.env, deploy/scripts/setup.sh, setup.ps1: LH_BLOCKS_QUOTA
+  limits lighthouse's requests for ranges of blocks (its own --self-limiter option), which all but stops the download of
+  17 weeks of old blocks. If it stays 12 slots behind for 3 minutes (LH_STUCK_SLOTS), it is restarted, at most twice an hour.
+- deploy/docker-compose.yml, deploy/consensus/lighthouse-run.sh, deploy/.env, setup.sh, setup.ps1: LH_DB_DIR puts the consensus
+  database, now 100 to 200 MB, in memory in rpc mode. LH_DB_BUDGET_MB is 600 instead of 2000. The old database on disk is deleted
+  at the first start; the saved peers stay.
+- deploy/consensus/lighthouse-run.sh: the list of saved peers is written only when it changed, not every 10 seconds.
+- .github/workflows/image.yml (new), deploy/scripts/setup.sh, setup.ps1, deploy/docker-compose.yml: setup downloads the image
+  that GitHub builds from the version's tag, and builds it itself only when there is none or with --build / -Build.
+- deploy/scripts/icon.sh, icon.ps1, open.sh, open.ps1, deploy/icon (all new): an icon that starts the node and opens the
+  dashboard.
+- README.md: sleep, icon, ready-made image, private connection from a phone, tested systems.
+
 ## 0.9.12-ss.7 (28 Dec 2026)
 
 - deploy/consensus/lighthouse-run.sh: saving the connected consensus peers now really adds them to the saved ones (at most 64).

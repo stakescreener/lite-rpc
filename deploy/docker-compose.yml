@@ -24,7 +24,9 @@ services:
       # Repository root, for version.json (see /.dockerignore).
       context: ..
       dockerfile: pulselite/Dockerfile
-    image: pulselite:local
+    # Set by the setup scripts: the published image of this version, or empty
+    # for the one built here.
+    image: ${PULSELITE_IMAGE:-pulselite:local}
     restart: unless-stopped
     stop_grace_period: 1m
     volumes:
@@ -50,6 +52,9 @@ services:
       PULSELITE_DISK_LIMIT: ${EXEC_DISK_LIMIT:-}
       PULSELITE_DISK_TOTAL_LIMIT: ${TOTAL_DISK_LIMIT:-}
       PULSELITE_DISK_WATCH: /blockchain/consensus
+      # Unused for this long (no wallet request), the node and the consensus
+      # client stop; the next request starts them again. 0 = never sleep.
+      PULSELITE_SLEEP_AFTER: ${SLEEP_AFTER:-30m}
       PULSELITE_LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
       # RPC + dashboard. RPC_BIND=0.0.0.0 makes it reachable from your LAN.
@@ -77,6 +82,10 @@ services:
     volumes:
       - ${DATA_DIR:-./data}:/blockchain
       - ./consensus/lighthouse-run.sh:/opt/pulselite/lighthouse-run.sh:ro
+    tmpfs:
+      # In memory, for the consensus database (LH_DB_DIR). It takes only what is
+      # stored there, usually 100 to 200 MB.
+      - /consensus-db:size=1g,mode=0700
     ports:
       - "${P2P_BIND:+${P2P_BIND}:}13000:13000"
       - "${P2P_BIND:+${P2P_BIND}:}13000:13000/udp"
@@ -86,8 +95,10 @@ services:
     entrypoint: ["/bin/sh", "/opt/pulselite/lighthouse-run.sh"]
     environment:
       LH_FRESH_START: ${LH_FRESH_START:-true}
-      LH_DB_BUDGET_MB: ${LH_DB_BUDGET_MB:-2000}
+      LH_DB_BUDGET_MB: ${LH_DB_BUDGET_MB:-600}
+      LH_DB_DIR: ${LH_DB_DIR-/consensus-db}
       LH_CHECK_SECONDS: ${LH_CHECK_SECONDS:-300}
+      LH_BLOCKS_QUOTA: ${LH_BLOCKS_QUOTA-256/86400}
       CL_TARGET_PEERS: ${CL_TARGET_PEERS:-50}
       FEE_RECIPIENT: ${FEE_RECIPIENT:-0x0000000000000000000000000000000000000000}
       # rpc mode: no validators, so no deposit-contract history is needed.

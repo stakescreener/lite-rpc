@@ -1200,6 +1200,12 @@ func (n *NetAPI) PeerCount() hexutil.Uint {
 	return hexutil.Uint(eth)
 }
 
+// ChainIDAPI answers eth_chainId without a running node.
+type ChainIDAPI uint64
+
+// ChainId implements eth_chainId.
+func (id ChainIDAPI) ChainId() hexutil.Uint64 { return hexutil.Uint64(id) }
+
 // Web3API implements the web3 namespace.
 type Web3API struct{}
 

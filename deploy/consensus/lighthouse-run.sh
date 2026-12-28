@@ -2,12 +2,21 @@
 # Runs lighthouse-pulse's beacon node with a bounded database.
 #
 # lighthouse keeps every block since its checkpoint plus a ~17-week
-# historical backfill (several GB), and this release cannot disable the
-# backfill. An RPC node needs none of it, so with
+# historical backfill (several GB, and some 80 GB of disk writes per day while
+# it runs), and this release cannot disable the backfill. LH_BLOCKS_QUOTA
+# all but stops it: it limits how many blocks per peer and time lighthouse
+# requests by range ("N/SECONDS", empty = no limit). N is enough to catch up
+# after a start; the backfill uses up what is left of the first few peers and
+# then waits. New blocks arrive by gossip and are not affected.
+# An RPC node needs none of the old blocks, so with
 #   LH_FRESH_START=true  every start begins from a fresh checkpoint sync
 #   LH_DB_BUDGET_MB=N    the database is re-checkpointed whenever it
 #                        outgrows N MB (checked every LH_CHECK_SECONDS)
 # Both are off (0/false) for the experimental validator modes.
+# LH_DB_DIR is where the database is. Without the old blocks it stays at some
+# 100 to 200 MB, but lighthouse still writes about 30 GB a day to it (its whole
+# state every 5 minutes), and every start makes a new one anyway. In rpc mode it
+# is therefore in memory (a tmpfs, see docker-compose.yml).
 #
 # lighthouse-pulse v2.5.1 panics on some discv5 records circulating on the
 # network, which shuts the beacon node down. The addresses of connected
@@ -19,6 +28,13 @@
 # not depend on two or three addresses. Without discovery the peers only get
 # fewer over the hours, so fewer than LH_LOW_PEERS for LH_LOW_MINUTES also
 # brings discovery back.
+#
+# While the file "asleep" exists (pulselite creates it when nobody uses the
+# node, see SLEEP_AFTER) lighthouse is stopped. After a long sleep, also one of
+# the computer itself, it is restarted: there is more to catch up with than the
+# quota allows, and a fresh checkpoint is faster than many missing blocks. It is
+# also restarted, at most twice an hour, when it stays LH_STUCK_SLOTS behind for
+# 3 minutes: a catch-up request can end up waiting behind the backfill's.
 set -u
 
 DATADIR=/blockchain/consensus/lighthouse
@@ -26,6 +42,11 @@ PEERS=$DATADIR/known-peers.txt
 # Exists while lighthouse cannot run on this CPU; pulselite shows it on the dashboard.
 BADCPU=/blockchain/consensus/unsupported-cpu
 rm -f "$BADCPU"
+ASLEEP=/blockchain/consensus/asleep
+QUOTA=${LH_BLOCKS_QUOTA:-}
+STALE=${LH_STALE_SECONDS:-900}
+STUCK_SLOTS=${LH_STUCK_SLOTS:-12}
+DB=${LH_DB_DIR:-$DATADIR}
 FRESH=${LH_FRESH_START:-false}
 BUDGET_MB=${LH_DB_BUDGET_MB:-0}
 CHECK=${LH_CHECK_SECONDS:-300}
@@ -60,10 +81,12 @@ save_peers() {
       push @out, "$id $a";
     }
     exit 0 unless @out;
+    my @old;
     if (open my $in, "<", $f) {
-      while (<$in>) { chomp; my ($id) = split / /; push @out, $_ if $id && !$seen{$id}++ }
+      while (<$in>) { chomp; push @old, $_; my ($id) = split / /; push @out, $_ if $id && !$seen{$id}++ }
     }
     splice @out, 64 if @out > 64;
+    exit 0 if join("\n", sort @out) eq join("\n", sort @old);
     open my $w, ">", "$f.tmp" or exit 1;
     print $w "$_\n" for @out;
     close $w; rename "$f.tmp", $f;' "$PEERS"
@@ -73,6 +96,17 @@ peer_count() {
   api /eth/v1/node/peer_count | sed -n 's/.*"connected":"\([0-9]*\)".*/\1/p'
 }
 
+behind() {
+  api /eth/v1/node/syncing | sed -n 's/.*"sync_distance":"\([0-9]*\)".*/\1/p'
+}
+
+mkdir -p "$DATADIR"
+if [ "$DB" != "$DATADIR" ] && [ "$FRESH" = true ]; then
+  # The database of an earlier version, up to 2 GB.
+  rm -rf "$DATADIR/beacon/chain_db" "$DATADIR/beacon/freezer_db" "$DATADIR/beacon/blobs_db"
+fi
+
+unstuck=0
 purge=""
 [ "$FRESH" = true ] && purge="--purge-db"
 discovery=on
@@ -81,6 +115,21 @@ pid=""
 trap '[ -n "$pid" ] && kill -TERM "$pid" 2>/dev/null; [ -n "$pid" ] && wait "$pid"; exit 0' TERM INT
 
 while :; do
+  if [ -e "$ASLEEP" ]; then
+    echo "lighthouse-run: asleep until the node is used again"
+    since=$(date +%s)
+    while [ -e "$ASLEEP" ]; do
+      sleep 1 &
+      wait $!
+      # Too old to go on with: free its memory.
+      if [ "$DB" != "$DATADIR" ] && [ "$FRESH" = true ] && [ $(($(date +%s) - since)) -ge "$STALE" ]; then
+        rm -rf "$DB/beacon/chain_db" "$DB/beacon/freezer_db" "$DB/beacon/blobs_db"
+      fi
+    done
+    slept=$(($(date +%s) - since))
+    echo "lighthouse-run: waking up after $slept s"
+    [ "$FRESH" = true ] && [ "$slept" -ge "$STALE" ] && purge="--purge-db"
+  fi
   [ -n "$purge" ] && echo "lighthouse-run: starting from a fresh checkpoint sync (--purge-db)"
   disc=""
   if [ -s "$PEERS" ]; then
@@ -91,7 +140,7 @@ while :; do
   # shellcheck disable=SC2086 # word lists
   lighthouse bn \
     --network=pulsechain \
-    --datadir="$DATADIR" \
+    --datadir="$DB" \
     --execution-endpoint=http://execution:8551 \
     --execution-jwt=/blockchain/jwt.hex \
     --checkpoint-sync-url=https://checkpoint.pulsechain.com \
@@ -101,6 +150,7 @@ while :; do
     --prune-payloads=true \
     --logfile-max-number=0 \
     --suggested-fee-recipient="${FEE_RECIPIENT:-0x0000000000000000000000000000000000000000}" \
+    ${QUOTA:+--self-limiter beacon_blocks_by_range:$QUOTA} \
     $purge $disc ${LIGHTHOUSE_EXTRA_FLAGS:-} &
   pid=$!
   purge=""
@@ -109,12 +159,41 @@ while :; do
   waited=0
   up=0
   low=0
+  nap=""
+  gap=0
+  stuck=0
+  last=$(date +%s)
   while kill -0 "$pid" 2>/dev/null; do
-    sleep 10 &
-    wait $!
+    for _ in 1 2 3 4 5; do
+      sleep 2 &
+      wait $!
+      [ -e "$ASLEEP" ] && nap=1 && break
+    done
+    now=$(date +%s)
+    gap=$((now - last))
+    last=$now
+    if [ -n "$nap" ] || [ "$gap" -ge "$STALE" ]; then
+      [ -n "$nap" ] || echo "lighthouse-run: the computer slept for $gap s; restarting"
+      save_peers
+      kill -TERM "$pid"
+      wait "$pid"
+      break
+    fi
     waited=$((waited + 10))
     up=$((up + 10))
     save_peers
+    if [ -n "$QUOTA" ] && [ $((up % 60)) -eq 0 ]; then
+      d=$(behind)
+      if [ "${d:-0}" -ge "$STUCK_SLOTS" ]; then stuck=$((stuck + 1)); else stuck=0; fi
+      if [ "$stuck" -ge 4 ] && [ $((now - unstuck)) -ge 1800 ]; then
+        echo "lighthouse-run: still $d slots behind; restarting"
+        unstuck=$now
+        kill -TERM "$pid"
+        wait "$pid"
+        nap=1
+        break
+      fi
+    fi
     if [ "$discovery" = off ] && [ "$up" -ge 120 ] && [ $((up % 60)) -eq 0 ]; then
       n=$(peer_count)
       if [ "${n:-0}" -lt "$LOW_PEERS" ]; then low=$((low + 1)); else low=0; fi
@@ -129,7 +208,7 @@ while :; do
     [ "$waited" -ge "$CHECK" ] || continue
     waited=0
     [ "$BUDGET_MB" -gt 0 ] 2>/dev/null || continue
-    used=$(du -sm "$DATADIR/beacon" 2>/dev/null | cut -f1)
+    used=$(du -sm "$DB/beacon" 2>/dev/null | cut -f1)
     if [ "${used:-0}" -gt "$BUDGET_MB" ]; then
       echo "lighthouse-run: database ${used} MB exceeds LH_DB_BUDGET_MB=${BUDGET_MB}; restarting from a fresh checkpoint"
       # Saved addresses may be gone; only connected peers count here.
@@ -140,6 +219,13 @@ while :; do
       break
     fi
   done
+  if [ -n "$nap" ]; then
+    continue
+  fi
+  if [ "$gap" -ge "$STALE" ]; then
+    [ "$FRESH" = true ] && purge="--purge-db"
+    continue
+  fi
   if [ -n "$over" ]; then
     purge="--purge-db"
     [ "${n:-0}" -ge "$MIN_KNOWN" ] || discovery=on

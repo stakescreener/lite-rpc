@@ -42,6 +42,7 @@ import (
 	"github.com/pulsechainlite/pulselite/internal/exec"
 	"github.com/pulsechainlite/pulselite/internal/follow"
 	"github.com/pulsechainlite/pulselite/internal/metrics"
+	"github.com/pulsechainlite/pulselite/internal/nap"
 	"github.com/pulsechainlite/pulselite/internal/p2pnet"
 	"github.com/pulsechainlite/pulselite/internal/rpcapi"
 	"github.com/pulsechainlite/pulselite/internal/status"
@@ -51,10 +52,46 @@ import (
 )
 
 func main() {
-	if err := run(); err != nil {
+	err := run()
+	if errors.Is(err, errAsleep) {
+		os.Exit(nap.ExitAsleep)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "fatal:", err)
 		os.Exit(1)
 	}
+}
+
+// errAsleep is returned by run when the node stops because nobody uses it.
+var errAsleep = errors.New("asleep")
+
+// supervise runs the node as a child process that sleeps while it is not used.
+func supervise(cfg *config.Config) error {
+	static := rpc.NewServer()
+	static.SetBatchLimits(100, 1<<20)
+	static.RegisterName("eth", rpcapi.ChainIDAPI(params.PulseChainConfig.ChainID.Uint64()))
+	static.RegisterName("net", rpcapi.NewNetAPI(params.PulseChainConfig.ChainID.Uint64(), nil))
+	static.RegisterName("web3", rpcapi.Web3API{})
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
+	s := &nap.Supervisor{
+		RPCAddr:     fmt.Sprintf("%s:%d", cfg.RPCAddr, cfg.RPCPort),
+		MetricsAddr: cfg.MetricsAdr,
+		Static:      node.NewHTTPHandlerStack(static, cfg.RPCCors, cfg.RPCVHosts, nil),
+	}
+	code, err := s.Run(sigs)
+	if err == nil {
+		os.Exit(code)
+	}
+	return err
+}
+
+// napMarkers returns the files that tell the consensus client to sleep too.
+func napMarkers(cfg *config.Config) (files []string) {
+	for _, dir := range cfg.DiskWatch {
+		files = append(files, filepath.Join(dir, nap.Marker))
+	}
+	return files
 }
 
 func setupLogging(level string) {
@@ -98,8 +135,20 @@ func readJWT(path string) ([]byte, error) {
 }
 
 func serve(name, addr string, h http.Handler) *http.Server {
+	return serveOn(name, addr, h, -1)
+}
+
+// serveOn serves on the inherited-th socket of the supervisor when this process
+// is its child and inherited >= 0, else on addr.
+func serveOn(name, addr string, h http.Handler, inherited int) *http.Server {
 	srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second}
-	ln, err := net.Listen("tcp", addr)
+	var ln net.Listener
+	var err error
+	if child, _ := nap.Child(); child && inherited >= 0 {
+		ln, err = nap.Listener(inherited)
+	} else {
+		ln, err = net.Listen("tcp", addr)
+	}
 	if err != nil {
 		log.Crit("Listen failed", "server", name, "addr", addr, "err", err)
 	}
@@ -152,6 +201,13 @@ func run() error {
 		return err
 	}
 	setupLogging(cfg.LogLevel)
+	child, woken := nap.Child()
+	if !child && cfg.SleepAfter > 0 && !cfg.Mode.Executes() {
+		return supervise(cfg)
+	}
+	for _, f := range napMarkers(cfg) {
+		os.Remove(f)
+	}
 	if !cfg.Mode.Executes() {
 		log.Info("RPC mode: block validation is off; the consensus client follows the chain optimistically")
 	} else {
@@ -408,8 +464,19 @@ func run() error {
 			return pool.Call(ctx, &bal, false, "eth_getBalance", status.WPLS, hexutil.EncodeBig(h.Number))
 		}
 	}
-	publicHTTP := serve("rpc", fmt.Sprintf("%s:%d", cfg.RPCAddr, cfg.RPCPort),
-		st.Wrap(timeoutWrap(node.NewHTTPHandlerStack(rpcHandler, cfg.RPCCors, cfg.RPCVHosts, nil))))
+	used := nap.NewTracker()
+	if woken {
+		up := make(chan struct{})
+		used.Hold, used.HoldMax = up, wakeHold
+		go func() {
+			defer close(up)
+			for ctx.Err() == nil && !st.Ready(ctx) {
+				time.Sleep(200 * time.Millisecond)
+			}
+		}()
+	}
+	publicHTTP := serveOn("rpc", fmt.Sprintf("%s:%d", cfg.RPCAddr, cfg.RPCPort),
+		used.Wrap(st.Wrap(timeoutWrap(node.NewHTTPHandlerStack(rpcHandler, cfg.RPCCors, cfg.RPCVHosts, nil)))), 0)
 
 	// Metrics + health.
 	var metricsHTTP *http.Server
@@ -450,7 +517,7 @@ func run() error {
 		})
 		mux.HandleFunc("/ready", st.ServeReady)
 		mux.HandleFunc("/api/status", st.ServeStatus)
-		metricsHTTP = serve("metrics", cfg.MetricsAdr, mux)
+		metricsHTTP = serveOn("metrics", cfg.MetricsAdr, mux, 1)
 	}
 
 	go follower.Run(ctx)
@@ -480,7 +547,24 @@ func run() error {
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
 	var exitErr error
+	idle := make(chan struct{})
+	if child {
+		go func() {
+			if used.WaitIdle(ctx, cfg.SleepAfter) {
+				close(idle)
+			}
+		}()
+	}
+	asleep := false
 	select {
+	case <-idle:
+		asleep = true
+		log.Info("Not used for a while; going to sleep", "after", cfg.SleepAfter)
+		for _, f := range napMarkers(cfg) {
+			if err := os.WriteFile(f, nil, 0o644); err != nil {
+				log.Warn("Cannot tell the consensus client to sleep", "err", err)
+			}
+		}
 	case s := <-sigs:
 		log.Info("Shutting down", "signal", s)
 	case reason := <-hardLimit:
@@ -502,8 +586,14 @@ func run() error {
 		kv.Close()
 		os.Exit(2)
 	}
+	if asleep {
+		return errAsleep
+	}
 	return nil
 }
+
+// wakeHold is how long requests wait for a node that they woke up.
+const wakeHold = 45 * time.Second
 
 // Peers keep the state of the newest 128 blocks (about 21 minutes).
 const (

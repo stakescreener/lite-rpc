@@ -68,6 +68,8 @@ type Config struct {
 	P2PMaxPeers  int
 	P2PNAT       string
 	P2PBootnodes []string
+	// SleepAfter is how long the node may be unused before it sleeps (0 = never).
+	SleepAfter time.Duration
 	MetricsAdr   string
 
 	CacheMaxBytes  uint64
@@ -115,6 +117,7 @@ func Parse(args []string) (*Config, error) {
 		p2pPeers    = fs.Int("p2p.maxpeers", envInt("P2P_MAXPEERS", 50), "maximum devp2p peers")
 		p2pNAT      = fs.String("p2p.nat", env("P2P_NAT", "any"), "NAT port mapping: any | none | upnp | pmp | extip:<IP>")
 		p2pBoot     = fs.String("p2p.bootnodes", env("P2P_BOOTNODES", ""), "comma separated enode URLs (default: PulseChain bootnodes plus built-in lists of public nodes)")
+		sleepAfter  = fs.Duration("sleep-after", envDur("SLEEP_AFTER", 0), "stop the node when no JSON-RPC request came for this long and start it again with the next one (0 = never; rpc mode only)")
 		metricsAddr = fs.String("metrics.addr", env("METRICS_ADDR", "0.0.0.0:6060"), "metrics/health listen address (empty to disable)")
 		cacheMax    = fs.String("cache.max-bytes", env("CACHE_MAX_BYTES", ""), "verified trie-node/code cache size cap (default: 1GiB in rpc mode, 4GiB in validator/full)")
 		blocksWin   = fs.Uint64("blocks.window", envUint("BLOCKS_WINDOW", 128), "reorg window in blocks")
@@ -157,6 +160,7 @@ func Parse(args []string) (*Config, error) {
 		P2PMaxPeers:   *p2pPeers,
 		P2PNAT:        *p2pNAT,
 		P2PBootnodes:  splitList(*p2pBoot),
+		SleepAfter:    *sleepAfter,
 		MetricsAdr:    *metricsAddr,
 		BlocksWindow:  *blocksWin,
 		LogsWindow:    *logsWin,

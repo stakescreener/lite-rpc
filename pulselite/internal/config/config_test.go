@@ -3,7 +3,18 @@ package config
 import (
 	"strings"
 	"testing"
+	"time"
 )
+
+func TestSleepAfterFromEnvironment(t *testing.T) {
+	for v, want := range map[string]time.Duration{"": 0, "0": 0, "30m": 30 * time.Minute, "2h": 2 * time.Hour} {
+		t.Setenv("PULSELITE_SLEEP_AFTER", v)
+		cfg, err := Parse(nil)
+		if err != nil || cfg.SleepAfter != want {
+			t.Errorf("%q: %v %v", v, cfg, err)
+		}
+	}
+}
 
 func TestDefaultModeIsRPC(t *testing.T) {
 	cfg, err := Parse(nil)

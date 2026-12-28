@@ -17,7 +17,7 @@ func TestParseFlags(t *testing.T) {
 		"--headers.window", "4096", "--state.window", "100", "--disk.limit", "2GB", "--disk.total-limit", "1TB",
 		"--disk.watch", "/cl", "--disk.interval", "30s", "--disk.fail-hard=false", "--exec.deadline", "3s",
 		"--exec.max-rounds", "9", "--exec.sibling-depth", "4", "--exec.prefetch-parallel", "8", "--rpc.gascap", "1000",
-		"--rpc.evmtimeout", "2s", "--miner.gaslimit", "30000000", "--miner.extradata", "x", "--log.level", "debug",
+		"--rpc.evmtimeout", "2s", "--sleep-after", "45m", "--miner.gaslimit", "30000000", "--miner.extradata", "x", "--log.level", "debug",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -27,7 +27,7 @@ func TestParseFlags(t *testing.T) {
 		RPCAddr: "127.0.0.1", RPCPort: 9545, RPCCors: []string{"a.example", "b.example"}, RPCVHosts: []string{"localhost"},
 		AuthAddr: "127.0.0.2", AuthPort: 9551, JWTPath: "/jwt.hex", BeaconURL: "http://cl:3500",
 		Upstreams: []string{"https://u1.example", "https://u2.example"},
-		P2PPort:   30304, P2PMaxPeers: 7, P2PNAT: "none", P2PBootnodes: []string{"enode://a", "enode://b"}, MetricsAdr: "",
+		P2PPort:   30304, P2PMaxPeers: 7, P2PNAT: "none", SleepAfter: 45 * time.Minute, P2PBootnodes: []string{"enode://a", "enode://b"}, MetricsAdr: "",
 		CacheMaxBytes: 64 << 20, BlocksWindow: 64, LogsWindow: 512, HeadersWindow: 4096, StateWindow: 100,
 		DiskLimit: 2e9, DiskTotalLimit: 1e12, DiskWatch: []string{"/cl"}, DiskInterval: 30 * time.Second, DiskFailHard: false,
 		ExecDeadline: 3 * time.Second, ExecMaxRounds: 9, BruteForceMax: 4, PrefetchPar: 8, RPCGasCap: 1000,

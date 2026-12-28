@@ -392,7 +392,9 @@
   async function tick() {
     try {
       const r = await fetch("/api/status", { cache: "no-store" });
-      render(await r.json());
+      const s = await r.json();
+      if (s.asleep) return location.reload(); // shows the page of the sleeping node
+      render(s);
     } catch (e) {
       setState("offline", "Cannot reach the node. Is the container running?");
     }

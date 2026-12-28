@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # One-command startup of the StakeScreener Lite RPC:
 #   ./scripts/setup.sh [--lan] [--proxy] [lighthouse|prysm] [--no-wait]
+#                      [--always-on] [--build] [--no-icon]
+#   --always-on  the node never sleeps (SLEEP_AFTER=0 in .env; default 30m)
+#   --build      build the image here instead of downloading it
+#   --no-icon    do not add an icon that starts the node
 # Experimental validator modes (blocks not yet validated within the slot):
 #   ./scripts/setup.sh validator|full --experimental-validator [--validator]
 set -euo pipefail
@@ -14,6 +18,9 @@ EXPERIMENTAL=0
 LAN=0
 WAIT=1
 WAIT_MINUTES=20
+ALWAYS_ON=0
+BUILD=0
+ICON=1
 for arg in "$@"; do
   case "$arg" in
     rpc|validator|full) MODE="$arg" ;;
@@ -23,6 +30,9 @@ for arg in "$@"; do
     --validator) VALIDATOR=1 ;;
     --experimental-validator) EXPERIMENTAL=1 ;;
     --no-wait) WAIT=0 ;;
+    --always-on) ALWAYS_ON=1 ;;
+    --build) BUILD=1 ;;
+    --no-icon) ICON=0 ;;
     *) echo "unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
@@ -58,13 +68,19 @@ if [ "$NEEDS_EXP" = 1 ]; then
   set_env LIGHTHOUSE_EXTRA_FLAGS ""
   set_env LH_FRESH_START false
   set_env LH_DB_BUDGET_MB 0
+  set_env LH_DB_DIR ""
+  set_env LH_BLOCKS_QUOTA ""
 else
   set_env PULSELITE_EXPERIMENTAL_VALIDATOR false
   set_env LIGHTHOUSE_EXTRA_FLAGS "--disable-deposit-contract-sync"
   set_env LH_FRESH_START true
-  set_env LH_DB_BUDGET_MB 2000
+  set_env LH_DB_BUDGET_MB 600
+  set_env LH_DB_DIR /consensus-db
+  set_env LH_BLOCKS_QUOTA 256/86400
 fi
 set_env COMPOSE_PROFILES "$PROFILES"
+# Only lighthouse can sleep together with the node.
+if [ "$ALWAYS_ON" = 1 ] || [ "$CL" = prysm ]; then set_env SLEEP_AFTER 0; fi
 if [ "$LAN" = 1 ]; then set_env RPC_BIND 0.0.0.0; else set_env RPC_BIND 127.0.0.1; fi
 
 # A host-path DATA_DIR gets its JWT here; a named volume gets it from pulselite.
@@ -105,13 +121,27 @@ if [ "$CL" = lighthouse ] && { [ -z "$LH_IMAGE" ] || [ "$LH_IMAGE" = "$PORTABLE"
 fi
 
 echo "Starting StakeScreener Lite RPC: mode=${MODE} consensus=${CL} profiles=${PROFILES}"
-docker compose up -d --build ||
+# Every release is published as a ready-made image, built from its tag by
+# GitHub (.github/workflows/image.yml). Without it, or with --build, the image
+# is built here from the source in this folder.
+VERSION=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' ../version.json)
+IMAGE="ghcr.io/stakescreener/lite-rpc:$VERSION"
+if [ "$BUILD" = 0 ] && echo "Downloading $IMAGE..." && docker pull -q "$IMAGE" >/dev/null 2>&1; then
+  set_env PULSELITE_IMAGE "$IMAGE"
+  UP=--no-build
+else
+  [ "$BUILD" = 1 ] || echo "No ready-made image for this version could be downloaded; building it here (a few minutes)."
+  set_env PULSELITE_IMAGE ""
+  UP=--build
+fi
+docker compose up -d "$UP" ||
   docker_fail "Starting the containers failed (see the messages above). Fix the problem and run setup again."
 
 PORT=$(grep '^RPC_PORT=' .env | cut -d= -f2 | tr -d '\r')
 URL="http://127.0.0.1:${PORT:-8545}"
 echo
 echo "Dashboard + RPC: $URL  (open it in a browser)"
+if [ "$ICON" = 1 ]; then bash scripts/icon.sh || true; fi
 [ "$LAN" = 1 ] && echo "From other devices: http://<this-computer's-LAN-IP>:${PORT:-8545}"
 [ "$WAIT" = 0 ] && exit 0
 

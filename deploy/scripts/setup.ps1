@@ -1,5 +1,9 @@
 # One-command startup of the StakeScreener Lite RPC:
 #   .\scripts\setup.ps1 [-Lan] [-Proxy] [-Consensus lighthouse|prysm] [-NoWait]
+#                       [-AlwaysOn] [-Build] [-NoIcon]
+#   -AlwaysOn  the node never sleeps (SLEEP_AFTER=0 in .env; default 30m)
+#   -Build     build the image here instead of downloading it
+#   -NoIcon    do not add a desktop icon that starts the node
 # Experimental validator modes (blocks not yet validated within the slot):
 #   .\scripts\setup.ps1 -Mode validator|full -ExperimentalValidator [-Validator]
 param(
@@ -10,6 +14,9 @@ param(
     [switch]$Validator,
     [switch]$ExperimentalValidator,
     [switch]$NoWait,
+    [switch]$AlwaysOn,
+    [switch]$Build,
+    [switch]$NoIcon,
     [int]$WaitMinutes = 20
 )
 $ErrorActionPreference = "Stop"
@@ -44,8 +51,12 @@ Set-EnvValue "PULSELITE_MODE" $Mode
 Set-EnvValue "PULSELITE_EXPERIMENTAL_VALIDATOR" $(if ($experimental) { "true" } else { "false" })
 Set-EnvValue "LIGHTHOUSE_EXTRA_FLAGS" $(if ($experimental) { "" } else { "--disable-deposit-contract-sync" })
 Set-EnvValue "LH_FRESH_START" $(if ($experimental) { "false" } else { "true" })
-Set-EnvValue "LH_DB_BUDGET_MB" $(if ($experimental) { "0" } else { "2000" })
+Set-EnvValue "LH_DB_BUDGET_MB" $(if ($experimental) { "0" } else { "600" })
+Set-EnvValue "LH_DB_DIR" $(if ($experimental) { "" } else { "/consensus-db" })
+Set-EnvValue "LH_BLOCKS_QUOTA" $(if ($experimental) { "" } else { "256/86400" })
 Set-EnvValue "COMPOSE_PROFILES" ($profiles -join ",")
+# Only lighthouse can sleep together with the node.
+if ($AlwaysOn -or $Consensus -eq "prysm") { Set-EnvValue "SLEEP_AFTER" "0" }
 Set-EnvValue "RPC_BIND" $(if ($Lan) { "0.0.0.0" } else { "127.0.0.1" })
 
 # The published lighthouse image needs a CPU with the ADX instructions; without
@@ -73,6 +84,22 @@ if ($Consensus -eq "lighthouse" -and ($lhImage -eq "" -or $lhImage -eq $portable
         Stop-WithMessage "Could not start the consensus client's image (see the messages above). Fix the problem and run setup again."
     }
 }
+
+# Every release is published as a ready-made image, built from its tag by
+# GitHub (.github/workflows/image.yml). Without it, or with -Build, the image
+# is built here from the source in this folder.
+$version = (Get-Content (Join-Path (Split-Path -Parent $Root) "version.json") -Raw | ConvertFrom-Json).version
+$image = "ghcr.io/stakescreener/lite-rpc:$version"
+$up = "--build"
+if (-not $Build) {
+    Write-Host "Downloading $image..."
+    $ErrorActionPreference = "Continue" # docker writes to stderr when there is none
+    $null = & docker pull -q $image 2>&1
+    if ($LASTEXITCODE -eq 0) { $up = "--no-build" }
+    else { Write-Host "No ready-made image for this version could be downloaded; building it here (a few minutes)." }
+    $ErrorActionPreference = "Stop"
+}
+Set-EnvValue "PULSELITE_IMAGE" $(if ($up -eq "--no-build") { $image } else { "" })
 [IO.File]::WriteAllText($EnvFile, $envText)
 
 # A host-path DATA_DIR gets its JWT here; a named volume gets it from pulselite.
@@ -90,7 +117,7 @@ if ($dataDir -match '^(\.|/|[A-Za-z]:)') {
 }
 
 Write-Host "Starting StakeScreener Lite RPC: mode=$Mode consensus=$Consensus profiles=$($profiles -join ',')"
-docker compose up -d --build
+docker compose up -d $up
 if ($LASTEXITCODE -ne 0) { Stop-WithMessage "Starting the containers failed (see the messages above). Fix the problem and run setup again." }
 
 $port = ([regex]::Match($envText, "(?m)^RPC_PORT=(\d+)").Groups[1].Value)
@@ -98,6 +125,9 @@ if (-not $port) { $port = "8545" }
 $url = "http://127.0.0.1:$port"
 Write-Host ""
 Write-Host "Dashboard + RPC: $url  (open it in a browser)"
+if (-not $NoIcon) {
+    try { & "$PSScriptRoot\icon.ps1" } catch { Write-Host "No desktop icon added: $_" }
+}
 if ($Lan) { Write-Host "From other devices: http://<this-computer's-LAN-IP>:$port" }
 if ($NoWait) { exit 0 }
 

@@ -16,10 +16,17 @@
   and 12 that answer state requests are dialled directly until your node has found and remembered its own.
   These are other people's servers and can disappear. If the dashboard shows no peer that serves state for more
   than 15 minutes, please open an issue.
+- **Sleeps when you do not use it.** After 30 minutes without a wallet request, the node and the consensus client stop
+  and free their memory; the next request wakes them up and is answered. See [Sleep](#sleep).
+- **Writes far less to disk.** lighthouse-pulse wrote about 90 GB a day, most of it for 17 weeks of old blocks that
+  this node does not need. That download is now all but stopped, and the small database that remains is kept in memory.
+  The consensus client itself is still the unmodified official program.
+- **Easier to install and start.** Setup downloads a ready-made image instead of building one, and adds an icon that starts
+  the node and opens the dashboard.
 - **Runs on older CPUs.** On processors without the ADX instructions, setup builds a portable lighthouse-pulse image
   from the official release instead of leaving the node stuck.
 - FusionScan (`scan.pulsefusion.io`) is the suggested block explorer.
-- Name, logo and version number (`0.9.12-ss.7`).
+- Name, logo and version number (`0.9.12-ss.8`).
 
 The full list is in [MODIFICATIONS.md](MODIFICATIONS.md). The changes were written with the help of AI (Claude)
 and tested, but not independently audited. Report problems with this version in
@@ -60,7 +67,7 @@ Railway:
 Skip ahead to the "Quick Start" section for instructions.
 
 The only requirement is Docker (Docker Desktop on Windows and macOS).
-This version has been run on macOS (Apple Silicon). It has not been tested on Windows and Linux yet. Feedback welcome.
+This version is tested on macOS (Apple Silicon), Ubuntu and Windows 11. Feedback welcome.
 
 ## Troubleshooting 
 -> If you use setup.cmd or the deploy script and it gets stuck, just close and retry.
@@ -128,16 +135,27 @@ PulseChain peer network being available.
 | **What it is** | A private RPC for one person's wallet and dapp use: balances, contract calls, gas estimates, recent receipts and logs, and sending transactions |
 | **What it isn't** | A full node, an archive node, a public or shared RPC, infrastructure for businesses, indexers, explorers or bots, or a validator (validator modes are experimental and off) |
 | **What it relies on** | Docker; the official lighthouse-pulse consensus client; PulseChain's checkpoint server (`checkpoint.pulsechain.com`) at each start; ordinary go-pulse peers on the PulseChain p2p network for state, blocks and transaction broadcast |
-| **Strengths** | ~0.25 GB of chain data at start and ~4 GB at most (vs hundreds of GB); ready ~40 s after start, even after days offline; no third-party RPC sees your queries or transactions before they're public; every balance and call result is Merkle-proof verified; private by default (only reachable from your computer) |
+| **Strengths** | ~0.1 GB of chain data at start and ~2 GB at most (vs hundreds of GB); sleeps when not used; ready ~40 s after start, even after days offline; no third-party RPC sees your queries or transactions before they're public; every balance and call result is Merkle-proof verified; private by default (only reachable from your computer) |
 | **Weaknesses** | State only for the latest ~120 blocks and logs/receipts for ~1,000 blocks (no history, traces or `debug_*`); cold reads take ~150–500 ms instead of a few ms; depends on peers that serve state; trusts consensus (validator signatures plus the checkpoint server) without re-executing blocks; no local mempool or rebroadcast; doesn't protect against sandwiching (transactions go to the public mempool); new, unaudited software |
 
 ## Quick start
 
 Requirements: Docker (Docker Desktop on Windows/macOS) with Compose v2,
 **~8 GB free disk** (see *Disk space*), 4 GB+ RAM, and the `pulselite/` and `deploy/` folders of
-this repository. The image builds from source, using only
-`pulselite/vendor/` for Go dependencies; no Go modules are downloaded (see
-*Go dependencies*).
+this repository. Setup downloads the ready-made image of this version. If there is
+none, or if you run it with `--build` / `-Build`, it builds the image from the source
+in this folder, using only `pulselite/vendor/` for Go dependencies; no Go modules
+are downloaded (see *Go dependencies*).
+
+GitHub builds the ready-made image from the version's tag
+([image.yml](.github/workflows/image.yml)) and signs a statement about it. With the
+[GitHub CLI](https://cli.github.com) you can check it (put in the version):
+
+```bash
+gh attestation verify oci://ghcr.io/stakescreener/lite-rpc:0.9.12-ss.8 --repo stakescreener/lite-rpc
+```
+
+If you changed the source yourself, use `--build` / `-Build`.
 
 **1. Start Docker first.** Open Docker Desktop (Windows/macOS) and wait
 until it shows **Engine running**. On Linux, make sure the Docker service is
@@ -153,7 +171,7 @@ the `docker` group have full control of the computer.
 **2. Get the code.**
 
 ```bash
-git clone --branch v0.9.12-ss.7 https://github.com/stakescreener/lite-rpc.git
+git clone --branch v0.9.12-ss.8 https://github.com/stakescreener/lite-rpc.git
 cd lite-rpc
 ```
 
@@ -182,8 +200,8 @@ cd deploy
 bash scripts/setup.sh
 ```
 
-The script writes the settings into `deploy/.env`, runs
-`docker compose up -d --build`, and **waits until the node reports ready**:
+The script writes the settings into `deploy/.env`, downloads or builds the image,
+starts the containers, and **waits until the node reports ready**:
 
 ```
 Dashboard + RPC: http://127.0.0.1:8545  (open it in a browser)
@@ -195,7 +213,14 @@ Wallet settings: RPC URL http://127.0.0.1:8545 | Chain ID 369 | Symbol PLS | Exp
 
 Options: `-Lan` / `--lan` (reachable from phones and other PCs on your
 network), `-Proxy` / `--proxy` (single endpoint on :8080 that also exposes
-the Beacon API), `-NoWait` / `--no-wait`.
+the Beacon API), `-NoWait` / `--no-wait`, `-AlwaysOn` / `--always-on` (never
+[sleep](#sleep)), `-Build` / `--build` (build the image here), `-NoIcon` / `--no-icon`.
+
+Setup also adds an **icon** that starts Docker Desktop and the node if needed and
+opens the dashboard: on the Windows desktop, in the Linux applications menu, or as
+`Lite RPC` in the `Applications` folder of your home folder on macOS.
+`scripts/icon.sh --remove` / `scripts\icon.ps1 -Remove` removes it. Run the script without
+an option after moving this folder.
 
 For more peers, open/forward **TCP+UDP 30303** (execution p2p) and
 **TCP+UDP 13000** (consensus p2p) on your router. It works without this,
@@ -310,14 +335,35 @@ the current finalized block; in testing the node was **ready 42 s** after
 `docker compose up`. See *Disk space* for why every start is a fresh
 checkpoint.
 
+## Sleep
+
+When no wallet, dapp or script has sent a request for 30 minutes, the node goes to
+sleep: the consensus client stops, and of the node only a small process stays that
+waits for the next request. It used 15 MB of memory in our test, and there is no traffic
+and nothing written to disk. The containers and Docker itself keep running.
+
+The next request wakes the node up and waits for its answer: 11 seconds after a
+short sleep in our test, up to about half a minute after a longer one. A wallet that
+gives up sooner works when you try again.
+
+* The dashboard does not keep the node awake. While it sleeps, the page says so and has
+  a button to wake it up.
+* `eth_chainId`, `net_version` and `web3_clientVersion` are answered without waking it up.
+* An open dapp or an unlocked wallet that keeps asking for new blocks keeps the node awake.
+* While asleep, `/ready` returns 503 with `"state":"asleep"`.
+
+`SLEEP_AFTER` in `deploy/.env` sets the time (`30m`, `2h`; `0` = never), then
+`docker compose up -d`. For a node that is always on, run setup with `--always-on` /
+`-AlwaysOn`.
+
 ## Disk space (RPC mode)
 
 | Part | At a fresh start | Maximum | What bounds it |
 |---|---|---|---|
-| Consensus database (lighthouse) | ~0.15 GB | ~2.0 GB | `LH_DB_BUDGET_MB=2000`: past it, lighthouse restarts from a fresh checkpoint (~40 s without RPC) |
+| Consensus database (lighthouse) | in memory (~0.1–0.2 GB) | in memory, 0.6 GB | `LH_DB_DIR=/consensus-db`, `LH_DB_BUDGET_MB=600`: past it, lighthouse restarts from a fresh checkpoint (~40 s without RPC) |
 | Verified state cache | grows with use | ~1.1–1.6 GB on disk | `CACHE_MAX_BYTES` (rpc default 1 GiB, two generations evicted wholesale) |
 | Recent blocks, receipts, peers | ~0.1 GB | ~0.1 GB | fixed windows (8192 headers, 1024 blocks) |
-| **Chain data total** | **~0.25 GB** | **~3.5–4 GB** | hard stop at `TOTAL_DISK_LIMIT` (rpc default 8 GB); the execution folder alone is capped at 3 GiB |
+| **Chain data on disk** | **~0.1 GB** | **~1.5–2 GB** | hard stop at `TOTAL_DISK_LIMIT` (rpc default 8 GB); the execution folder alone is capped at 3 GiB |
 | Docker images + build cache | ~2.5 GB | ~2.5 GB | lighthouse 0.4 GB + pulselite 0.2 GB + Go build image 1.3 GB and its cache (`docker builder prune -af` and `docker image rm golang:1.24-bookworm` free ~1.5–2 GB after the first build) |
 
 **Restarts:** in RPC mode lighthouse starts from a **fresh checkpoint sync
@@ -327,16 +373,21 @@ matter how long the node was off. That way no consensus history accumulates
 between sessions, and there's no long catch-up after days offline. The lite
 node keeps its cache and block window across restarts.
 
-Without these settings, lighthouse back-fills ~17 weeks of beacon blocks
-(~5 GB, ~210 MB/hour at ~12 slots/s) and then grows ~60 MB/day forever
-(every new block plus an ~18 MB state snapshot per ~23 h). That's fine for
-validators, which is why the experimental validator modes turn both
-settings off (`LH_FRESH_START=false`, `LH_DB_BUDGET_MB=0`).
+**Disk writes:** left alone, lighthouse downloads ~17 weeks of old beacon blocks
+(1 million blocks, more than a day of work) and wrote about 90 GB a day to disk meanwhile
+in our measurement. An RPC node needs none of them, and this release of lighthouse has no
+switch for it. `LH_BLOCKS_QUOTA` therefore limits, with lighthouse's own request limiter,
+how many blocks it asks each peer for; new blocks are not affected. What remained, about
+30 GB a day, comes from the consensus state that lighthouse stores every 5 minutes. Because
+every start makes a new database anyway, it is kept in memory (a Docker `tmpfs`), which takes
+100 to 200 MB. The rest of the node writes a few hundred MB after a start and very little afterwards.
 
-Smaller footprint: `LH_DB_BUDGET_MB=1000` (re-checkpoints about every 4 h of
-uptime instead of every ~9 h) and `CACHE_MAX_BYTES=512MiB` keep chain data
-under ~2 GB. Lighthouse's own debug log files are disabled
-(`--logfile-max-number=0`), and Docker keeps at most 3 × 10 MB of console
+On a computer with little memory, `LH_DB_DIR=` (empty) in `deploy/.env` puts the database back on
+the disk. Validators need the whole history on disk, so the experimental validator modes turn all of
+this off (`LH_FRESH_START=false`, `LH_DB_BUDGET_MB=0`, `LH_DB_DIR=`, `LH_BLOCKS_QUOTA=`).
+
+Smaller footprint: `CACHE_MAX_BYTES=512MiB` keeps chain data on disk under ~1 GB. Lighthouse's own
+debug log files are disabled (`--logfile-max-number=0`), and Docker keeps at most 3 × 10 MB of console
 logs per container.
 
 ## Point your wallet or dapp at it
@@ -359,6 +410,21 @@ Then select that network. Dapps that use your wallet's connection (the usual
 "Connect wallet" flow: swaps, staking, token pages) automatically read
 through and send transactions via your node. Some dapps also read through
 their own RPC; those reads aren't affected.
+
+**iPhone and other phones, also away from home:** use a private connection between your
+own devices, for example [Tailscale](https://tailscale.com) (an outside service; its free plan is
+enough). The RPC stays on `127.0.0.1` and is not open to your network or the internet.
+
+1. Install Tailscale on the computer with the node and on the phone, and sign in to the
+   same account on both.
+2. On the computer, run `tailscale serve --bg 8545`. The first time it may show a link
+   to allow HTTPS. It then prints an address like `https://my-pc.tail1234.ts.net`.
+3. In the wallet on the phone, use that address as the RPC URL (chain ID `369`).
+
+Only devices in your Tailscale network can open the address. The computer's name in it becomes
+public in the certificate log, so do not name the computer after yourself. Do not use
+`tailscale funnel`: that would open the node to everyone. `tailscale serve reset` ends it.
+The computer must be on; the node may sleep. The wallet must accept your own RPC address.
 
 **Other devices:** `127.0.0.1` only works on the computer running the node.
 Run setup with `-Lan` / `--lan` (or set `RPC_BIND=0.0.0.0` in `deploy/.env`
@@ -399,9 +465,10 @@ Run from `deploy/`:
 |---|---|
 | Status of containers | `docker compose ps` |
 | Logs | `docker compose logs -f execution` / `docker compose logs -f lighthouse` |
+| Never sleep | `SLEEP_AFTER=0` in `.env`, then `docker compose up -d` |
 | Stop (data kept) | `docker compose down` |
 | Start again | `docker compose up -d` (or rerun the setup script) |
-| Update after pulling new code | rerun the setup script (rebuilds the image) |
+| Update after pulling new code | rerun the setup script |
 | Erase all data | `docker compose down -v` |
 
 Data lives in the Docker named volume `pulselite-data` (`DATA_DIR` in
@@ -547,6 +614,7 @@ All flags have `PULSELITE_*` environment equivalents (see `deploy/.env`).
 | `--experimental.validator` | `false` | required for `validator` / `full` |
 | `--rpc.port` / `--rpc.corsdomain` / `--rpc.vhosts` | 8545 / `*` / `*` | public RPC (host binding: `RPC_BIND` in `.env`) |
 | `--rpc.mintip` | `-1` | lowest tip, in wei, that `eth_maxPriorityFeePerGas` and `eth_gasPrice` suggest (0 = no minimum, -1 = the chain's default: 1000000 on 943, none elsewhere) |
+| `--sleep-after` | `0` (`30m` in `docker-compose.yml`: `SLEEP_AFTER` in `.env`) | stop the node when it is not used for this long; see *Sleep* |
 | `--p2p.port` / `--p2p.maxpeers` / `--p2p.nat` / `--p2p.bootnodes` | 30303 / 50 / any / PulseChain bootnodes + built-in lists (`internal/p2pnet/bootnodes.go`) | devp2p |
 | `--upstream` | *(empty)* | opt-in trusted RPC endpoints: the public RPC proxies to them (unverified), or see `--upstream.hybrid` |
 | `--upstream.hybrid` | `false` | with `--upstream`: forward only `eth_call` and `eth_getLogs` to the upstreams (unverified, p2p fallback); everything else uses p2p |
