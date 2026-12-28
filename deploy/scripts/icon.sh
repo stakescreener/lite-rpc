@@ -45,6 +45,10 @@ SH
     chmod +x "$APP/Contents/MacOS/open"
     echo "Icon added: $APP" ;;
   Linux)
+    if [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ]; then
+      echo "Run as root: no icon added. Run scripts/icon.sh as your own user for one."
+      exit 0
+    fi
     FILE="${XDG_DATA_HOME:-$HOME/.local/share}/applications/stakescreener-lite-rpc.desktop"
     rm -f "$FILE"
     [ "${1:-}" = --remove ] && exit 0
@@ -60,6 +64,8 @@ Icon=$HERE/icon/lite-rpc.png
 Terminal=false
 Categories=Network;
 DESKTOP
-    echo "Icon added to the applications menu: StakeScreener Lite RPC" ;;
+    echo "Icon added to the applications menu: StakeScreener Lite RPC"
+    docker info >/dev/null 2>&1 ||
+      echo "Your user cannot use Docker, so the icon opens and wakes the node but cannot start a stopped one." ;;
   *) echo "On Windows, run scripts\\icon.ps1 instead." >&2; exit 1 ;;
 esac

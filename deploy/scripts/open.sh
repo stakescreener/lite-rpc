@@ -19,23 +19,27 @@ say() {
   fi
 }
 
-. scripts/require-docker.sh
-docker_fail() { # replaces the one that only prints
-  say "$1"
-  exit 1
-}
-require_docker
-
 PORT=$(grep '^RPC_PORT=' .env | cut -d= -f2 | tr -d '\r' || true)
 URL="http://127.0.0.1:${PORT:-8545}"
-OUT=$(docker compose up -d --no-build 2>&1) ||
-  docker_fail "The node could not be started. Run the setup script again. Docker says: $(printf '%s' "$OUT" | tail -n 3)"
+answers() { curl -s --max-time 3 -o /dev/null "$URL/ready"; }
 
-# The dashboard also shows a node that is still starting or that has a problem.
-for _ in $(seq 60); do
-  curl -s --max-time 3 -o /dev/null "$URL/ready" && break
-  sleep 1
-done
+# A node that runs or sleeps answers by itself; Docker is only needed to start
+# a stopped one.
+if ! answers; then
+  . scripts/require-docker.sh
+  docker_fail() { # replaces the one that only prints
+    say "$1"
+    exit 1
+  }
+  require_docker
+  OUT=$(docker compose up -d --no-build 2>&1) ||
+    docker_fail "The node could not be started. Run the setup script again. Docker says: $(printf '%s' "$OUT" | tail -n 3)"
+  # The dashboard also shows a node that is still starting or that has a problem.
+  for _ in $(seq 60); do
+    answers && break
+    sleep 1
+  done
+fi
 curl -s --max-time 5 -o /dev/null -X POST "$URL/wake" || true
 case "$(uname -s)" in
   Darwin) open "$URL/dashboard" ;;
