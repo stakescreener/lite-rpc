@@ -67,7 +67,8 @@ Railway:
 Skip ahead to the "Quick Start" section for instructions.
 
 The only requirement is Docker (Docker Desktop on Windows and macOS).
-This version is tested on macOS (Apple Silicon), Ubuntu and Windows 11. Feedback welcome.
+This version is tested on macOS (Apple Silicon) and Ubuntu. On Windows 11, earlier versions (0.9.12-ss.4 to ss.6) were tested,
+0.9.12-ss.8 not yet. Feedback welcome.
 
 ## Troubleshooting 
 -> If you use setup.cmd or the deploy script and it gets stuck, just close and retry.
@@ -134,7 +135,7 @@ PulseChain peer network being available.
 |---|---|
 | **What it is** | A private RPC for one person's wallet and dapp use: balances, contract calls, gas estimates, recent receipts and logs, and sending transactions |
 | **What it isn't** | A full node, an archive node, a public or shared RPC, infrastructure for businesses, indexers, explorers or bots, or a validator (validator modes are experimental and off) |
-| **What it relies on** | Docker; the official lighthouse-pulse consensus client; PulseChain's checkpoint server (`checkpoint.pulsechain.com`) at each start; ordinary go-pulse peers on the PulseChain p2p network for state, blocks and transaction broadcast |
+| **What it relies on** | Docker; the official lighthouse-pulse consensus client; PulseChain's checkpoint server (`checkpoint.pulsechain.com`) at each start and after a longer sleep; ordinary go-pulse peers on the PulseChain p2p network for state, blocks and transaction broadcast |
 | **Strengths** | ~0.1 GB of chain data at start and ~2 GB at most (vs hundreds of GB); sleeps when not used; ready ~40 s after start, even after days offline; no third-party RPC sees your queries or transactions before they're public; every balance and call result is Merkle-proof verified; private by default (only reachable from your computer) |
 | **Weaknesses** | State only for the latest ~120 blocks and logs/receipts for ~1,000 blocks (no history, traces or `debug_*`); cold reads take ~150–500 ms instead of a few ms; depends on peers that serve state; trusts consensus (validator signatures plus the checkpoint server) without re-executing blocks; no local mempool or rebroadcast; doesn't protect against sandwiching (transactions go to the public mempool); new, unaudited software |
 
@@ -548,7 +549,7 @@ validates payloads and builds blocks.
 | Headers | eth `GetBlockHeaders` | by hash, or parent-hash linkage to a consensus-trusted header |
 | Bodies / receipts | eth `GetBlockBodies` / `GetReceipts` | transactions/withdrawals/uncles roots, receipts root |
 | Deposit logs | headers (bloom filter) + receipts of matching blocks | header chain linked back from the finalized block; receipts root |
-| Checkpoint state (consensus client) | `checkpoint.pulsechain.com`, once at first start | weak-subjectivity checkpoint (inherent to checkpoint sync) |
+| Checkpoint state (consensus client) | `checkpoint.pulsechain.com`, at each start and after a sleep of 15 minutes or more (RPC mode) | weak-subjectivity checkpoint (inherent to checkpoint sync) |
 
 No RPC provider is contacted. `--upstream` can opt in to RPC endpoints you
 trust, but is empty by default:
