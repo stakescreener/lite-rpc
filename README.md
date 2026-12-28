@@ -380,7 +380,8 @@ switch for it. `LH_BLOCKS_QUOTA` therefore limits, with lighthouse's own request
 how many blocks it asks each peer for; new blocks are not affected. What remained, about
 30 GB a day, comes from the consensus state that lighthouse stores every 5 minutes. Because
 every start makes a new database anyway, it is kept in memory (a Docker `tmpfs`), which takes
-100 to 200 MB. The rest of the node writes a few hundred MB after a start and very little afterwards.
+100 to 200 MB. The rest of the node, mostly the cache of
+verified state, wrote about 0.5 GB an hour while it was in use in our test, and nothing while asleep.
 
 On a computer with little memory, `LH_DB_DIR=` (empty) in `deploy/.env` puts the database back on
 the disk. Validators need the whole history on disk, so the experimental validator modes turn all of
