@@ -592,8 +592,9 @@ func run() error {
 	return nil
 }
 
-// wakeHold is how long requests wait for a node that they woke up.
-const wakeHold = 45 * time.Second
+// wakeHold is how long requests wait for a node that they woke up. A laptop from
+// 2011 with 4 GB of memory took 49 s to get ready.
+const wakeHold = 2 * time.Minute
 
 // Peers keep the state of the newest 128 blocks (about 21 minutes).
 const (

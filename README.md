@@ -344,7 +344,7 @@ and nothing written to disk. The containers and Docker itself keep running.
 
 The next request wakes the node up and waits for its answer: 11 seconds after a
 short sleep and 16 seconds after a longer one in our tests on a Mac, 22 and 32 seconds on a
-laptop from 2013. A wallet that gives up sooner works when you try again.
+laptop from 2013, and 49 seconds on one from 2011 with 4 GB of memory. A wallet that gives up sooner works when you try again.
 
 * The dashboard does not keep the node awake. While it sleeps, the page says so and has
   a button to wake it up.
