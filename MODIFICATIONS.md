@@ -5,10 +5,13 @@ StakeScreener Lite RPC is based on PulseChain Lite RPC v0.9.12 by DevJuyoung
 (see LICENSE.txt). The bundled go-pulse / go-ethereum packages in pulselite/vendor keep their own licenses
 (see the COPYING files there) and are not modified.
 
-## Unreleased
+## 0.9.12-ss.7 (28 Dec 2026)
 
 - deploy/consensus/lighthouse-run.sh: saving the connected consensus peers now really adds them to the saved ones (at most 64).
   The old list was read as a single line, so everything but the connected peers was lost.
+- deploy/consensus/lighthouse-run.sh: a node that started without discovery slowly lost its consensus peers (12 to 5 in 23 hours).
+  Discovery now comes back when the database is re-checkpointed with fewer than 10 connected peers, and when fewer than 8 peers
+  (LH_LOW_PEERS) are connected for 30 minutes (LH_LOW_MINUTES).
 
 ## 0.9.12-ss.6 (27 Dec 2026)
 

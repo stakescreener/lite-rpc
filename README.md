@@ -19,7 +19,7 @@
 - **Runs on older CPUs.** On processors without the ADX instructions, setup builds a portable lighthouse-pulse image
   from the official release instead of leaving the node stuck.
 - FusionScan (`scan.pulsefusion.io`) is the suggested block explorer.
-- Name, logo and version number (`0.9.12-ss.6`).
+- Name, logo and version number (`0.9.12-ss.7`).
 
 The full list is in [MODIFICATIONS.md](MODIFICATIONS.md). The changes were written with the help of AI (Claude)
 and tested, but not independently audited. Report problems with this version in
@@ -153,7 +153,7 @@ the `docker` group have full control of the computer.
 **2. Get the code.**
 
 ```bash
-git clone --branch v0.9.12-ss.6 https://github.com/stakescreener/lite-rpc.git
+git clone --branch v0.9.12-ss.7 https://github.com/stakescreener/lite-rpc.git
 cd lite-rpc
 ```
 

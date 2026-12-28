@@ -16,7 +16,9 @@
 # disabled, dialing those peers. Once fewer than LH_MIN_PEERS remain, it is
 # restarted with discovery on to find new ones. A normal start with fewer than
 # LH_MIN_KNOWN saved peers dials them and keeps discovery on, so the node does
-# not depend on two or three addresses.
+# not depend on two or three addresses. Without discovery the peers only get
+# fewer over the hours, so fewer than LH_LOW_PEERS for LH_LOW_MINUTES also
+# brings discovery back.
 set -u
 
 DATADIR=/blockchain/consensus/lighthouse
@@ -29,6 +31,8 @@ BUDGET_MB=${LH_DB_BUDGET_MB:-0}
 CHECK=${LH_CHECK_SECONDS:-300}
 MIN_PEERS=${LH_MIN_PEERS:-3}
 MIN_KNOWN=${LH_MIN_KNOWN:-10}
+LOW_PEERS=${LH_LOW_PEERS:-8}
+LOW_MINUTES=${LH_LOW_MINUTES:-30}
 
 # api PATH prints the body of GET http://127.0.0.1:3500PATH (the image has no
 # curl or wget).
@@ -104,6 +108,7 @@ while :; do
   refresh=""
   waited=0
   up=0
+  low=0
   while kill -0 "$pid" 2>/dev/null; do
     sleep 10 &
     wait $!
@@ -112,7 +117,8 @@ while :; do
     save_peers
     if [ "$discovery" = off ] && [ "$up" -ge 120 ] && [ $((up % 60)) -eq 0 ]; then
       n=$(peer_count)
-      if [ "${n:-0}" -lt "$MIN_PEERS" ]; then
+      if [ "${n:-0}" -lt "$LOW_PEERS" ]; then low=$((low + 1)); else low=0; fi
+      if [ "${n:-0}" -lt "$MIN_PEERS" ] || [ "$low" -ge "$LOW_MINUTES" ]; then
         echo "lighthouse-run: ${n:-0} peers left; restarting with discovery to find more"
         kill -TERM "$pid"
         wait "$pid"
@@ -126,6 +132,8 @@ while :; do
     used=$(du -sm "$DATADIR/beacon" 2>/dev/null | cut -f1)
     if [ "${used:-0}" -gt "$BUDGET_MB" ]; then
       echo "lighthouse-run: database ${used} MB exceeds LH_DB_BUDGET_MB=${BUDGET_MB}; restarting from a fresh checkpoint"
+      # Saved addresses may be gone; only connected peers count here.
+      n=$(peer_count)
       kill -TERM "$pid"
       wait "$pid"
       over=1
@@ -134,6 +142,7 @@ while :; do
   done
   if [ -n "$over" ]; then
     purge="--purge-db"
+    [ "${n:-0}" -ge "$MIN_KNOWN" ] || discovery=on
     continue
   fi
   if [ -n "$refresh" ]; then
