@@ -1,7 +1,7 @@
 # One-command startup of the StakeScreener Lite RPC:
 #   .\scripts\setup.ps1 [-Lan] [-Proxy] [-Consensus lighthouse|prysm] [-NoWait]
 #                       [-AlwaysOn] [-Build] [-NoIcon]
-#   -AlwaysOn  the node never sleeps (SLEEP_AFTER=0 in .env; default 30m)
+#   -AlwaysOn  the node never sleeps (SLEEP_AFTER=0 in .env; default 10m)
 #   -Build     build the image here instead of downloading it
 #   -NoIcon    do not add a desktop icon that starts the node
 # Experimental validator modes (blocks not yet validated within the slot):

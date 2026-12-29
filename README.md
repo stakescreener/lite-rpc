@@ -16,7 +16,7 @@
   and 12 that answer state requests are dialled directly until your node has found and remembered its own.
   These are other people's servers and can disappear. If the dashboard shows no peer that serves state for more
   than 15 minutes, please open an issue.
-- **Sleeps when you do not use it.** After 30 minutes without a wallet request, the node and the consensus client stop
+- **Sleeps when you do not use it.** After 10 minutes without a wallet request, the node and the consensus client stop
   and free their memory; the next request wakes them up and is answered. See [Sleep](#sleep).
 - **Writes far less to disk.** lighthouse-pulse wrote about 90 GB a day, most of it for 17 weeks of old blocks that
   this node does not need. That download is now all but stopped, and the small database that remains is kept in memory.
@@ -338,7 +338,7 @@ checkpoint.
 
 ## Sleep
 
-When no wallet, dapp or script has sent a request for 30 minutes, the node goes to
+When no wallet, dapp or script has sent a request for 10 minutes, the node goes to
 sleep: the consensus client stops, and of the node only a small process stays that
 waits for the next request. It used 15 MB of memory in our test, and there is no traffic
 and nothing written to disk. The containers and Docker itself keep running.
@@ -619,7 +619,7 @@ All flags have `PULSELITE_*` environment equivalents (see `deploy/.env`).
 | `--experimental.validator` | `false` | required for `validator` / `full` |
 | `--rpc.port` / `--rpc.corsdomain` / `--rpc.vhosts` | 8545 / `*` / `*` | public RPC (host binding: `RPC_BIND` in `.env`) |
 | `--rpc.mintip` | `-1` | lowest tip, in wei, that `eth_maxPriorityFeePerGas` and `eth_gasPrice` suggest (0 = no minimum, -1 = the chain's default: 1000000 on 943, none elsewhere) |
-| `--sleep-after` | `0` (`30m` in `docker-compose.yml`: `SLEEP_AFTER` in `.env`) | stop the node when it is not used for this long; see *Sleep* |
+| `--sleep-after` | `0` (`10m` in `docker-compose.yml`: `SLEEP_AFTER` in `.env`) | stop the node when it is not used for this long; see *Sleep* |
 | `--p2p.port` / `--p2p.maxpeers` / `--p2p.nat` / `--p2p.bootnodes` | 30303 / 50 / any / PulseChain bootnodes + built-in lists (`internal/p2pnet/bootnodes.go`) | devp2p |
 | `--upstream` | *(empty)* | opt-in trusted RPC endpoints: the public RPC proxies to them (unverified), or see `--upstream.hybrid` |
 | `--upstream.hybrid` | `false` | with `--upstream`: forward only `eth_call` and `eth_getLogs` to the upstreams (unverified, p2p fallback); everything else uses p2p |

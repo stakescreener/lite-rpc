@@ -9,7 +9,7 @@ StakeScreener Lite RPC is based on PulseChain Lite RPC v0.9.12 by DevJuyoung
 
 - pulselite/internal/nap (new, with tests), pulselite/cmd/pulselite/main.go, pulselite/internal/config/config.go,
   pulselite/internal/rpcapi/eth.go, pulselite/internal/status/dashboard.html, deploy/docker-compose.yml, deploy/.env:
-  --sleep-after / SLEEP_AFTER (30m, 0 = never). A small supervisor process keeps the RPC and metrics sockets open and runs the node
+  --sleep-after / SLEEP_AFTER (10m, 0 = never). A small supervisor process keeps the RPC and metrics sockets open and runs the node
   as its child. The node exits when it has not been used for that long; the next request starts it again and waits for it,
   up to 2 minutes.
 - deploy/consensus/lighthouse-run.sh: stops the consensus client while the node sleeps. After 15 minutes or more of sleep

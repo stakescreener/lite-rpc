@@ -2,7 +2,7 @@
 # One-command startup of the StakeScreener Lite RPC:
 #   ./scripts/setup.sh [--lan] [--proxy] [lighthouse|prysm] [--no-wait]
 #                      [--always-on] [--build] [--no-icon]
-#   --always-on  the node never sleeps (SLEEP_AFTER=0 in .env; default 30m)
+#   --always-on  the node never sleeps (SLEEP_AFTER=0 in .env; default 10m)
 #   --build      build the image here instead of downloading it
 #   --no-icon    do not add an icon that starts the node
 # Experimental validator modes (blocks not yet validated within the slot):

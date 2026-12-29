@@ -54,7 +54,7 @@ services:
       PULSELITE_DISK_WATCH: /blockchain/consensus
       # Unused for this long (no wallet request), the node and the consensus
       # client stop; the next request starts them again. 0 = never sleep.
-      PULSELITE_SLEEP_AFTER: ${SLEEP_AFTER:-30m}
+      PULSELITE_SLEEP_AFTER: ${SLEEP_AFTER:-10m}
       PULSELITE_LOG_LEVEL: ${LOG_LEVEL:-info}
     ports:
       # RPC + dashboard. RPC_BIND=0.0.0.0 makes it reachable from your LAN.
