@@ -67,8 +67,9 @@ Railway:
 Skip ahead to the "Quick Start" section for instructions.
 
 The only requirement is Docker (Docker Desktop on Windows and macOS).
-This version is tested on macOS (Apple Silicon) and Ubuntu. On Windows 11, earlier versions (0.9.12-ss.4 to ss.6) were tested,
-0.9.12-ss.8 not yet. Feedback welcome.
+This version is tested on macOS (Apple Silicon), Ubuntu and Windows 11 (a ThinkPad L540 from 2013 with Docker Desktop 4.103 on
+Hyper-V and 1.9 GB of memory for Docker, image built from source). Setup with the ready-made image is not yet tested on
+Windows. Feedback welcome.
 
 ## Troubleshooting 
 -> If you use setup.cmd or the deploy script and it gets stuck, just close and retry.
@@ -185,7 +186,9 @@ Or download the ZIP of a version from the
 prompt). It starts `scripts\setup.ps1` without tripping PowerShell's
 "running scripts is disabled" policy, and doesn't change any system setting.
 Running `.\scripts\setup.ps1` directly also works if your policy allows it,
-and so does `./scripts/setup.sh` in Git Bash.
+and so does `./scripts/setup.sh` in Git Bash. If Docker Desktop asks for access
+to a file ("Docker wants to access ..."), click **Yes**: setup waits for your answer.
+We saw this window with Docker Desktop on Hyper-V.
 
 **Linux/macOS:**
 
@@ -239,7 +242,7 @@ connects out.
   means the `docker` command wasn't found: install Docker Desktop and
   reopen your terminal.
 * **Docker Desktop on Windows** needs the Windows feature *Virtual Machine
-  Platform*, WSL 2 and virtualization enabled in the BIOS/UEFI. Restart Windows
+  Platform*, WSL 2 (or Hyper-V) and virtualization enabled in the BIOS/UEFI. Restart Windows
   after turning the feature on. With 8 GB of RAM it works, but close other large
   programs: Docker's virtual machine used about 3 GB in our test.
 * **The clock must be right.** With a wrong clock the node never gets ready;
@@ -345,7 +348,9 @@ and nothing written to disk. The containers and Docker itself keep running.
 
 The next request wakes the node up and waits for its answer: 11 seconds after a
 short sleep and 16 seconds after a longer one in our tests on a Mac, 22 and 32 seconds on a
-laptop from 2013, and 49 seconds on one from 2011 with 4 GB of memory. A wallet that gives up sooner works when you try again.
+laptop from 2013, and 49 seconds on one from 2011 with 4 GB of memory. On Windows 11 the
+2013 laptop took 37 seconds after 16 minutes of sleep, and 71 seconds when we made the
+checkpoint server not answer at first. A wallet that gives up sooner works when you try again.
 
 * The dashboard does not keep the node awake. While it sleeps, the page says so and has
   a button to wake it up.

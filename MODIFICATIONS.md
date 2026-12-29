@@ -28,7 +28,9 @@ StakeScreener Lite RPC is based on PulseChain Lite RPC v0.9.12 by DevJuyoung
   that GitHub builds from the version's tag, and builds it itself only when there is none or with --build / -Build.
 - deploy/scripts/icon.sh, icon.ps1, open.sh, open.ps1, deploy/icon (all new): an icon that starts the node and opens the
   dashboard.
-- README.md: sleep, icon, ready-made image, private connection from a phone, tested systems.
+- deploy/scripts/setup.ps1, README.md: setup says to click Yes when Docker Desktop asks for access to a file. On Windows 11 with
+  Hyper-V it waited for that window without a word.
+- README.md: tested on Windows 11. Sleep, icon, ready-made image, private connection from a phone, tested systems.
 
 ## 0.9.12-ss.7 (28 Dec 2026)
 

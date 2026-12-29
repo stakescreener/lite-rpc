@@ -117,6 +117,8 @@ if ($dataDir -match '^(\.|/|[A-Za-z]:)') {
 }
 
 Write-Host "Starting StakeScreener Lite RPC: mode=$Mode consensus=$Consensus profiles=$($profiles -join ',')"
+# Without WSL 2, Docker Desktop can ask in a window of its own, and waits for the answer.
+Write-Host "If Docker Desktop asks for access to a file, click Yes."
 docker compose up -d $up
 if ($LASTEXITCODE -ne 0) { Stop-WithMessage "Starting the containers failed (see the messages above). Fix the problem and run setup again." }
 
