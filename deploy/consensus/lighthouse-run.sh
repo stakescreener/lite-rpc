@@ -35,6 +35,10 @@
 # quota allows, and a fresh checkpoint is faster than many missing blocks. It is
 # also restarted, at most twice an hour, when it stays LH_STUCK_SLOTS behind for
 # 3 minutes: a catch-up request can end up waiting behind the backfill's.
+#
+# A download from the checkpoint server sometimes hangs. Each one gets
+# LH_CHECKPOINT_TIMEOUT seconds; then lighthouse gives up and is started again,
+# with twice the time (at most 4 minutes) in case the connection is just slow.
 set -u
 
 DATADIR=/blockchain/consensus/lighthouse
@@ -46,6 +50,8 @@ ASLEEP=/blockchain/consensus/asleep
 QUOTA=${LH_BLOCKS_QUOTA:-}
 STALE=${LH_STALE_SECONDS:-900}
 STUCK_SLOTS=${LH_STUCK_SLOTS:-12}
+CP_TIMEOUT=${LH_CHECKPOINT_TIMEOUT:-30}
+CP_TIMEOUT_MAX=240
 DB=${LH_DB_DIR:-$DATADIR}
 FRESH=${LH_FRESH_START:-false}
 BUDGET_MB=${LH_DB_BUDGET_MB:-0}
@@ -107,6 +113,7 @@ if [ "$DB" != "$DATADIR" ] && [ "$FRESH" = true ]; then
 fi
 
 unstuck=0
+cp_timeout=$CP_TIMEOUT
 purge=""
 [ "$FRESH" = true ] && purge="--purge-db"
 discovery=on
@@ -137,6 +144,10 @@ while :; do
     [ "$discovery" = off ] && disc="--disable-discovery $disc"
     echo "lighthouse-run: discovery $discovery, dialing $(wc -l < "$PEERS") known peers"
   fi
+  # Set while lighthouse gets its checkpoint, until its API answers.
+  loading=""
+  [ -n "$purge" ] && loading=$cp_timeout
+  started=$(date +%s)
   # shellcheck disable=SC2086 # word lists
   lighthouse bn \
     --network=pulsechain \
@@ -144,6 +155,7 @@ while :; do
     --execution-endpoint=http://execution:8551 \
     --execution-jwt=/blockchain/jwt.hex \
     --checkpoint-sync-url=https://checkpoint.pulsechain.com \
+    ${loading:+--checkpoint-sync-url-timeout=$loading} \
     --http --http-address=0.0.0.0 --http-port=3500 \
     --port=13000 \
     --target-peers="${CL_TARGET_PEERS:-50}" \
@@ -161,6 +173,7 @@ while :; do
   low=0
   nap=""
   gap=0
+  hung=0
   stuck=0
   last=$(date +%s)
   while kill -0 "$pid" 2>/dev/null; do
@@ -168,6 +181,13 @@ while :; do
       sleep 2 &
       wait $!
       [ -e "$ASLEEP" ] && nap=1 && break
+      if [ -n "$loading" ]; then
+        kill -0 "$pid" 2>/dev/null || break 2
+        if [ -n "$(api /eth/v1/node/version)" ]; then
+          loading=""
+          cp_timeout=$CP_TIMEOUT
+        fi
+      fi
     done
     now=$(date +%s)
     gap=$((now - last))
@@ -177,6 +197,14 @@ while :; do
       save_peers
       kill -TERM "$pid"
       wait "$pid"
+      break
+    fi
+    if [ -n "$loading" ]; then
+      # lighthouse makes up to three downloads and ends by itself when one
+      # takes too long. This is for a start that hangs elsewhere.
+      hung=$((hung + 10))
+      [ "$hung" -lt $((3 * loading + 180)) ] && continue
+      kill -TERM "$pid"
       break
     fi
     waited=$((waited + 10))
@@ -220,6 +248,8 @@ while :; do
     fi
   done
   if [ -n "$nap" ]; then
+    # What a stopped checkpoint sync left behind is no database to go on with.
+    [ -n "$loading" ] && purge="--purge-db"
     continue
   fi
   if [ "$gap" -ge "$STALE" ]; then
@@ -237,6 +267,21 @@ while :; do
   fi
   wait "$pid"
   rc=$?
+  if [ -n "$loading" ] && [ "$rc" != 132 ]; then
+    rm -f "$BADCPU"
+    purge="--purge-db"
+    took=$(($(date +%s) - started))
+    if [ "$took" -ge "$loading" ]; then
+      cp_timeout=$((loading * 2))
+      [ "$cp_timeout" -le "$CP_TIMEOUT_MAX" ] || cp_timeout=$CP_TIMEOUT_MAX
+      echo "lighthouse-run: no checkpoint after $took s (code $rc); trying again, up to $cp_timeout s for each download"
+    else
+      echo "lighthouse-run: lighthouse exited (code $rc) before it had a checkpoint; trying again"
+      sleep 5 &
+      wait $!
+    fi
+    continue
+  fi
   discovery=on
   [ -s "$PEERS" ] && discovery=off
   if [ "$rc" = 132 ]; then

@@ -5,7 +5,7 @@ StakeScreener Lite RPC is based on PulseChain Lite RPC v0.9.12 by DevJuyoung
 (see LICENSE.txt). The bundled go-pulse / go-ethereum packages in pulselite/vendor keep their own licenses
 (see the COPYING files there) and are not modified.
 
-## 0.9.12-ss.8 (28 Dec 2026)
+## 0.9.12-ss.8 (29 Dec 2026)
 
 - pulselite/internal/nap (new, with tests), pulselite/cmd/pulselite/main.go, pulselite/internal/config/config.go,
   pulselite/internal/rpcapi/eth.go, pulselite/internal/status/dashboard.html, deploy/docker-compose.yml, deploy/.env:
@@ -14,6 +14,9 @@ StakeScreener Lite RPC is based on PulseChain Lite RPC v0.9.12 by DevJuyoung
   up to 2 minutes.
 - deploy/consensus/lighthouse-run.sh: stops the consensus client while the node sleeps. After 15 minutes or more of sleep
   (LH_STALE_SECONDS), also of the computer itself, it starts from a fresh checkpoint.
+- deploy/consensus/lighthouse-run.sh: a download from the checkpoint server that hangs is given up after 30 s
+  (LH_CHECKPOINT_TIMEOUT, passed to lighthouse as its own --checkpoint-sync-url-timeout; its default is 180 s) and started
+  again from the checkpoint, with twice the time at each attempt, up to 4 minutes. This does not change whether discovery is on.
 - deploy/consensus/lighthouse-run.sh, deploy/docker-compose.yml, deploy/.env, deploy/scripts/setup.sh, setup.ps1: LH_BLOCKS_QUOTA
   limits lighthouse's requests for ranges of blocks (its own --self-limiter option), which all but stops the download of
   17 weeks of old blocks. If it stays 12 slots behind for 3 minutes (LH_STUCK_SLOTS), it is restarted, at most twice an hour.

@@ -372,7 +372,10 @@ every time** (`LH_FRESH_START=true`): it downloads the current finalized
 state (~18 MB) from `checkpoint.pulsechain.com` and is ready in ~40 s, no
 matter how long the node was off. That way no consensus history accumulates
 between sessions, and there's no long catch-up after days offline. The lite
-node keeps its cache and block window across restarts.
+node keeps its cache and block window across restarts. The checkpoint server
+sometimes does not answer: lighthouse then gives up after 30 seconds and starts
+again, with more time for each further attempt (up to 4 minutes) in case the
+connection is just slow.
 
 **Disk writes:** left alone, lighthouse downloads ~17 weeks of old beacon blocks
 (1 million blocks, more than a day of work) and wrote about 90 GB a day to disk meanwhile
