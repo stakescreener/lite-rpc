@@ -31,6 +31,8 @@ StakeScreener Lite RPC is based on PulseChain Lite RPC v0.9.12 by DevJuyoung
   dashboard. Setup and README.md say where the icon is on macOS (the Applications folder of the home folder).
 - deploy/scripts/setup.ps1, README.md: setup says to click Yes when Docker Desktop asks for access to a file. On Windows 11 with
   Hyper-V it waited for that window without a word.
+- pulselite/internal/status/dashboard.html, pulselite/internal/nap/asleep.html: the bottom of both pages links to stakescreener.com
+  and says "built with Claude"; the credit to PulseChain Lite RPC by DevJuyoung stays, and is now on the page of a sleeping node too.
 - README.md: tested on Windows 11. Sleep, icon, ready-made image, private connection from a phone, tested systems.
 
 ## 0.9.12-ss.7 (28 Dec 2026)

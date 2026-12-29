@@ -16,6 +16,7 @@
   button:disabled { opacity: .6; cursor: default; }
   button:focus-visible { outline: 3px solid #20d1ff; outline-offset: 3px; }
   small { display: block; margin-top: 1.25rem; color: #9a94ad; }
+  small a { color: inherit; }
 </style>
 </head>
 <body>
@@ -23,7 +24,7 @@
   <h1>The node is asleep</h1>
   <p id="t" role="status">Nobody used it for a while, so it stopped to save memory, traffic and disk. It wakes up by itself when your wallet needs it, in about half a minute.</p>
   <button id="b" type="button">Wake it up now</button>
-  <small>StakeScreener Lite RPC</small>
+  <small><a href="https://stakescreener.com" target="_blank" rel="noopener">StakeScreener Lite RPC</a> · built with Claude<br>Unofficial build, based on <a href="https://gitlab.com/DevJuyoung/pulsechain-lite-rpc" target="_blank" rel="noopener">PulseChain Lite RPC</a> by DevJuyoung</small>
 </main>
 <script>
 const b = document.getElementById("b"), t = document.getElementById("t");
