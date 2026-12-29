@@ -222,7 +222,8 @@ the Beacon API), `-NoWait` / `--no-wait`, `-AlwaysOn` / `--always-on` (never
 
 Setup also adds an **icon** that starts Docker Desktop and the node if needed and
 opens the dashboard: on the Windows desktop, in the Linux applications menu, or as
-`Lite RPC` in the `Applications` folder of your home folder on macOS.
+`Lite RPC` in the `Applications` folder of your home folder on macOS. That is not the
+main Applications folder: in Finder press **Shift+Cmd+H**, then open `Applications`.
 `scripts/icon.sh --remove` / `scripts\icon.ps1 -Remove` removes it. Run the script without
 an option after moving this folder.
 

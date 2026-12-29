@@ -43,7 +43,9 @@ fi
 exec /bin/bash "$DIR/scripts/open.sh" </dev/null >/dev/null 2>&1
 SH
     chmod +x "$APP/Contents/MacOS/open"
-    echo "Icon added: $APP" ;;
+    echo "Icon added: $APP"
+    echo "This is the Applications folder in your home folder, not the main one:"
+    echo "in Finder press Shift+Cmd+H, then open Applications." ;;
   Linux)
     if [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ]; then
       echo "Run as root: no icon added. Run scripts/icon.sh as your own user for one."

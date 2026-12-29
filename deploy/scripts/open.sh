@@ -41,8 +41,43 @@ if ! answers; then
   done
 fi
 curl -s --max-time 5 -o /dev/null -X POST "$URL/wake" || true
+
+# mac_browser prints the path of the default browser and whether it has started
+# (1 or 0) in this user's session. It only asks macOS, not the browser.
+mac_browser() {
+  osascript -l JavaScript - "$URL" 2>/dev/null <<'JS'
+ObjC.import("AppKit");
+function run(argv) {
+  const app = $.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.URLWithString(argv[0]));
+  const id = $.NSBundle.bundleWithURL(app).bundleIdentifier;
+  const list = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(id);
+  let up = 0;
+  for (let i = 0; i < list.count; i++) if (list.objectAtIndex(i).finishedLaunching) up = 1;
+  return up + " " + app.path.js;
+}
+JS
+}
+
+# mac_open opens the dashboard. A browser that is closed is started first: with
+# Chrome closed, its start page appeared instead of the dashboard.
+mac_open() {
+  local b
+  b=$(mac_browser) || b=""
+  case "$b" in
+    "0 /"*)
+      if open -a "${b#0 }"; then
+        for _ in $(seq 20); do
+          case "$(mac_browser)" in "1 "*) break ;; esac
+          sleep 0.5
+        done
+        sleep 2 # for its first window
+      fi ;;
+  esac
+  open "$URL/dashboard"
+}
+
 case "$(uname -s)" in
-  Darwin) open "$URL/dashboard" ;;
+  Darwin) mac_open ;;
   MINGW* | MSYS* | CYGWIN*) cmd //c start "" "$URL/dashboard" ;;
   *) xdg-open "$URL/dashboard" >/dev/null 2>&1 || say "The node is running. Open $URL in a browser." ;;
 esac
